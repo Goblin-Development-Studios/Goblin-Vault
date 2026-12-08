@@ -22,8 +22,38 @@ public sealed record SpendingPeriod(DateOnly Start, DateOnly End, DateOnly Templ
 
     public static SpendingPeriod For(FinanceProfile profile, DateOnly today)
     {
+        var period = Segment(profile, today);
+        if (profile.PastCycles.Count == 0) return period;
+        // A rule change can divide one reporting month into two adjacent intervals.
+        // Use the complete interval for Home as well as for the dated report.
+        while (period.Start > DateOnly.MinValue && profile.PastCycles.Any(r => r.Until == period.Start.AddDays(-1)))
+        {
+            var prior = Segment(profile, period.Start.AddDays(-1));
+            if (prior.ReportMonth != period.ReportMonth || prior.Start >= period.Start) break;
+            period = period with { Start = prior.Start };
+        }
+        while (period.End < DateOnly.MaxValue && profile.PastCycles.Any(r => r.Until == period.End))
+        {
+            var next = Segment(profile, period.End.AddDays(1));
+            if (next.ReportMonth != period.ReportMonth || next.End <= period.End) break;
+            period = period with { End = next.End };
+        }
+        return period;
+    }
+
+    private static SpendingPeriod Segment(FinanceProfile profile, DateOnly today)
+    {
+        var period = UnderRule(profile, today, profile.CycleOn(today));
+        var before = profile.PastCycles.Where(r => r.Until < today).MaxBy(r => r.Until);
+        var during = profile.PastCycles.Where(r => r.Until >= today).MinBy(r => r.Until);
+        if (before != null && period.Start <= before.Until) period = period with { Start = before.Until.AddDays(1) };
+        if (during != null && period.End > during.Until) period = period with { End = during.Until };
+        return period;
+    }
+
+    private static SpendingPeriod UnderRule(FinanceProfile profile, DateOnly today, SpendingCycleSettings settings)
+    {
         var month = MonthOf(today);
-        var settings = profile.SpendingCycle;
         if (settings.SalaryId is not Guid id)
         {
             var anchor = PaydayPlanning.OnDay(month, settings.StartDay) > today ? month.AddMonths(-1) : month;

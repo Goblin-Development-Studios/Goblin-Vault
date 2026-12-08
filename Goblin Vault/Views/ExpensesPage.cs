@@ -12,6 +12,7 @@ public sealed class ExpensesPage : FinancePage
     private DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private string _search = "";
     private bool _review;
+    private bool _breakdown;
     private Guid? _accountFilter; // Empty GUID selects the main account; null shows all.
     private bool _followCurrent = true;
     private static readonly int[] PageSizes = [10, 25, 50];
@@ -40,16 +41,18 @@ public sealed class ExpensesPage : FinancePage
         _payments = PaymentPlanService.Instance.Book.Posted(FinanceWorkspaceService.Instance.Transactions)
             .Where(h => h.Reserve != null && h.FromSavingsChf > 0).ToDictionary(h => h.Id);
         if (_followCurrent && _month != active.ReportMonth) { _month = active.ReportMonth; _pageIndex = 0; }
+        if (DeviceInfo.Idiom == DeviceIdiom.Phone) body.Add(Button(L.T("Year report"), () => ((AppShell)Shell.Current).OpenSectionAsync("year")));
         body.Add(PeriodNavigation(L.Month(_month),
             () => { SelectMonth(_month.AddMonths(-1)); return Task.CompletedTask; },
             () => { SelectMonth(_month.AddMonths(1)); return Task.CompletedTask; }));
         var dates = _ledger.DatesLabel(_month);
         if (dates.Length != 0) body.Add(Text(dates, 14, Muted));
+        var breakdownToggle = Button(L.T("Spending breakdown"), () => { _breakdown = !_breakdown; Render(); return Task.CompletedTask; });
+        breakdownToggle.AutomationId = "expense-breakdown-toggle";
         body.Add(Actions(Button(L.T("+ Add expense"), () => ExpenseEditor.Open(this, Render), true),
             Button(L.T("Scan receipt"), () => ExpenseEditor.Open(this, Render, scan: true)),
             Button(L.T("Money received"), () => MoneyReceivedView.History(this, _month)),
-            Button(L.T("Recurring expenses"), () => Navigation.PushModalAsync(new NavigationPage(new RecurringExpensesPage()))),
-            Button(L.T("Spending breakdown"), () => Navigation.PushModalAsync(new NavigationPage(new ProductSpendingPage(_month))))));
+            breakdownToggle));
         if (!_followCurrent || _review)
             body.Add(Actions(Button(L.T(active.Calendar ? "This month" : "Current spending period"), () => { _followCurrent = true; _review = false; _pageIndex = 0; Render(); return Task.CompletedTask; })));
         var accounts = profile.FundAccounts.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -66,15 +69,16 @@ public sealed class ExpensesPage : FinancePage
             body.Add(Field(L.T("Paid from"),picker));
         }
         else _accountFilter = null;
-        if (!_review)
+        if (!_review && _breakdown)
         {
+            body.Add(Button(L.T("Products and categories"), () => Navigation.PushModalAsync(new NavigationPage(new ProductSpendingPage(_month)))));
             IEnumerable<ProductPurchase> Purchases() => ProductSpending.Filter(FinanceWorkspaceService.Instance.Transactions
                 .Where(t => MatchesAccount(t) && InSelectedPeriod(t)), null, null, null);
             var chart = SpendingPie.Chart(this, Purchases, false, L.Month(_month));
             chart.AutomationId = "expense-category-chart";
             body.Add(chart);
         }
-        var history = FinanceWorkspaceService.Instance.Transactions.Select(_ledger.MonthFor).Distinct().OrderDescending().ToArray();
+        var history = _breakdown ? FinanceWorkspaceService.Instance.Transactions.Select(_ledger.MonthFor).Distinct().OrderDescending().ToArray() : [];
         if (history.Length > 0)
         {
             var jump = new Picker { Title = L.T("Jump to a month with expenses"), TextColor = Ink, ItemsSource = history.Select(m => L.Month(m)).ToArray(),
@@ -526,10 +530,16 @@ internal static class ExpenseEditor
         date.DateSelected += (_, _) => UpdateSubmit();
         UpdateSubmit();
         if (existing is { ReviewStatus: ReviewStatus.Approved, IsPlannedPayment: false })
+        {
+            var returned = PersonalFinances.Instance.Profile.IncomingPayments.Where(p => p.ExpenseId == existing.Id).Sum(p => p.Amount);
+            if (returned > 0) form.Form.Add(Text(L.F($"My share · {L.Money(existing.AmountChf - returned)}"), 17, Green, true));
             form.Form.Add(Button(L.T("Record a repayment"), () => MoneyReceivedView.Edit(form, refresh, expense: existing)));
+        }
         if (existing is not null) form.Form.Add(Button(L.T("Delete expense"), async () => {
             if (!await form.DisplayAlertAsync(L.T("Delete expense?"), L.F($"Remove {existing.CounterpartyDisplay} ({existing.AmountDisplay})?"), L.T("Delete"), L.T("Cancel"))) return;
             if (!IsCurrent()) return;
+            if (PersonalFinances.Instance.Profile.IncomingPayments.Any(p => p.ExpenseId == existing.Id))
+                throw new InvalidOperationException(L.T("Unlink the repayment in Money received before deleting this purchase."));
             workspace.DeleteTransaction(existing.Id);
             if (!string.IsNullOrWhiteSpace(transactions.LastError)) throw new IOException(transactions.LastError);
             await owner.Navigation.PopModalAsync(); refresh();
@@ -540,6 +550,7 @@ internal static class ExpenseEditor
         var root = window.Page;
         void CloseDraft()
         {
+            if (IsCurrent()) products.AbandonScan();
             closed = true;
             window.ModalPopped -= ModalPopped;
             window.PropertyChanged -= RootChanged;

@@ -21,7 +21,7 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
         var planned = FinanceProfileStore.ForMonth(profile, period.ReportMonth);
         var monthRows = expenses.Where(t => period.Includes(t, today)).ToArray();
         var received = profile.IncomeReceipts.Where(r => r.ReceivedOn >= first && r.ReceivedOn <= today).Sum(r => r.Amount);
-        var saved = movements.Where(m => m.TransactionId is null && m.Date >= first && m.Date <= today).Sum(m => m.AmountChf);
+        var saved = movements.Where(m => m.TransactionId is null && FundBalances.IsSpending(profile, m.FromAccount) && m.Date >= first && m.Date <= today).Sum(m => m.AmountChf);
         var outgoing = profile.FundTransfers.Where(t => FundBalances.SpendingDirection(profile, t) == 1).Sum(t =>
             t.Amount * (t.CountThrough(period.End) - (first == DateOnly.MinValue ? 0 : t.CountThrough(first.AddDays(-1)))));
         // A return can offset this month's transfers, but withdrawing old capital is not income.

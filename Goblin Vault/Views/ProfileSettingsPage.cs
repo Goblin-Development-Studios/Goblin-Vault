@@ -108,11 +108,28 @@ public class RecurringSettingsPage : FinancePage
             int? expectedDay = string.IsNullOrWhiteSpace(day.Text) ? null
                 : int.TryParse(day.Text, out var parsed) && parsed is >= 1 and <= 31 ? parsed
                 : throw new ArgumentException(L.T("Use a day from 1 to 31, or leave it blank."));
+            if (kind == RecurringItemKind.FixedCost)
+            {
+                var title = (name.Text ?? "").Trim();
+                var similar = MonthlyFixedCosts.ForMonth(_store.Profile, date).Where(r => r.ItemId != item?.Id &&
+                    r.Name.Equals(title, StringComparison.CurrentCultureIgnoreCase)).Select(r =>
+                    $"{r.Name} · {Money(r.Amount)} · {Account(r.AccountId)}").Concat(
+                    PaymentPlanService.Instance.Book.Plans.Where(b => !b.IsFinished && b.Name.Equals(title, StringComparison.CurrentCultureIgnoreCase))
+                    .Select(b => $"{b.Name} · {Money(b.AmountChf)} · {L.Date(b.NextDueDate)} · {Account(b.AccountId)}")).ToArray();
+                string Account(Guid? id) => _store.Profile.FundAccounts.FirstOrDefault(a => a.Id == id)?.Name ?? _store.Profile.MainAccount?.Name ?? L.T("Main bank account");
+                if (similar.Length > 0 && !await form.DisplayAlertAsync(L.T("Possible overlapping charge"),
+                    string.Join("\n", similar.Append($"{title} · {Money(ReadMoney(amount, "monthly amount"))} · {L.Month(date)} · {Account(sourceAccount?.Read())}")),
+                    L.T("Keep both"), L.T("Cancel"))) return;
+            }
             _store.SaveItem(item?.Id, kind, date, name.Text ?? "", ReadMoney(amount, "monthly amount"), exact?.Active ?? true, expectedDay, sourceAccount?.Read());
             await Navigation.PopModalAsync(); Render();
         }, L.T(restarting ? "Restart recurring item" : "Save change"));
         if (item is not null)
         {
+            if (kind == RecurringItemKind.FixedCost)
+            {
+                form.Form.Add(PostedChargesView.Build(_store.Profile, PaymentPlanService.Instance.Book, item.Id, current?.Name ?? name.Text ?? ""));
+            }
             form.Form.Add(Text(L.T("Change history"), 20, bold: true));
             foreach (var revision in item.Revisions.OrderByDescending(r => r.FromMonth))
             {

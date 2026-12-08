@@ -7,6 +7,7 @@ public sealed class AccountPage : FinancePage
     private Label? _status;
     private Entry? _name;
     private View? _conflict;
+    private Label? _difference;
     private Button? _vault;
     private string _savedName = "";
     public AccountPage() => Prepare(this, L.T("Account"));
@@ -21,6 +22,7 @@ public sealed class AccountPage : FinancePage
         // Background sync must not rebuild the name field while someone types.
         if (_status is not null) _status.Text = AccountSync.Current?.Status ?? "";
         if (_vault is not null) _vault.Text = VaultAction;
+        if (_difference is not null) _difference.Text = AccountSync.Current?.ConflictDetail ?? "";
         if (_conflict is not null) _conflict.IsVisible = AccountSync.Current?.HasConflict == true;
         if (_name is not null && _name.Text == _savedName)
         {
@@ -69,6 +71,15 @@ public sealed class AccountPage : FinancePage
         void ShowTrend()
         {
             trend.Clear();
+            foreach (var (versionWeek, counts) in learning.QualityReports.OrderByDescending(x => x.Key))
+            {
+                var parts = versionWeek.Split('/');
+                var weekOf = DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(parts[1])).UtcDateTime);
+                trend.Add(Text($"{parts[0]} · {L.Date(weekOf)}", 15, bold: true));
+                trend.Add(Text(L.F($"Itemized saves without edits: {counts.GetValueOrDefault("unchanged")}/{counts.GetValueOrDefault("saved")} · abandoned: {counts.GetValueOrDefault("abandoned")} · total only: {counts.GetValueOrDefault("totalOnly")}"), 14));
+                trend.Add(Text(string.Join(" · ", ScannerLearning.QualityFields.Take(7).Where(k => counts.GetValueOrDefault(k) > 0)
+                    .Select(k => L.T(char.ToUpperInvariant(k[0]) + k[1..]) + " " + counts[k])), 13, Muted));
+            }
             var reports = learning.Reports;
             if (reports.Count == 0) { trend.Add(Text(L.T("Waiting for enough shared reviews."), 14, Muted)); return; }
             foreach (var (week, counts) in reports.OrderByDescending(w => w.Key))
@@ -90,10 +101,11 @@ public sealed class AccountPage : FinancePage
         body.Add(Card(Text(L.T("Shared scanner learning"), 19, bold: true),
             Field(L.T("Help improve the scanner"), contribute, L.T("This device shares counts and votes on common scanner mistakes. Your account is used to count each vote once. Feedback excludes receipt photos, text, product names, shops and prices. Switching this off clears unsent feedback.") + "\n\n" + L.T("This device remembers your choice for this account across app updates.")),
             Info(Text(L.T("Scans needing edits"), 15, bold: true), L.T("Each week shows how many saved itemized scans needed a product, price, shop, date, total or rounding correction. Weeks appear after three accounts contribute.")), trend,
-            Button(L.T("Refresh"), async () => { await learning.SyncAsync(true); ShowTrend(); })));
+            Button(L.T("Refresh"), async () => { await learning.SyncAsync(true, ExpenseItemsEditor.QualityVersion); ShowTrend(); })));
+        _difference = Text(AccountSync.Current?.ConflictDetail ?? "", 15, bold: true);
         _conflict = Card(Text(L.T("Review changes"), 20, bold: true),
                 Text(L.T("The same details changed on two devices. Choose which version to keep. A backup of this device's records is kept."), 14, Muted),
-                Actions(Button(L.T("Keep this device's version"), () => Resolve("local")), Button(L.T("Use the other device's version"), () => Resolve("remote"))));
+                _difference, Actions(Button(L.T("Keep this device's version"), () => Resolve("local")), Button(L.T("Use the other device's version"), () => Resolve("remote"))));
         _conflict.IsVisible = AccountSync.Current?.HasConflict == true;
         body.Add(_conflict);
         body.Add(Button(L.T("Sign out"), async () => {
@@ -120,7 +132,10 @@ public sealed class AccountPage : FinancePage
     }
     private async Task Resolve(string version)
     {
-        if (!await DisplayAlertAsync(L.T("Resolve these changes?"), L.T("The selected version will be shared with your other devices."), L.T("Continue"), L.T("Cancel"))) return;
-        await AccountSync.Current!.RefreshAsync(version); Updated(this, EventArgs.Empty);
+        var sync = AccountSync.Current;
+        if (sync?.CurrentConflict is not { } issue) return;
+        if (!await DisplayAlertAsync(L.T("Resolve these changes?"), issue.Difference, L.T("Continue"), L.T("Cancel"))) return;
+        await sync.ResolveAsync(version, issue);
+        Updated(this, EventArgs.Empty);
     }
 }

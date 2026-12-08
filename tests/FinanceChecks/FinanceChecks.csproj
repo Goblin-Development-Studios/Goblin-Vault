@@ -36,6 +36,7 @@
     <Compile Include="../../Goblin Vault/Services/ProductGroups.cs" />
     <Compile Include="../../Goblin Vault/Services/StarterExpenseCategories.cs" />
     <Compile Include="../../Goblin Vault/Models/Category.cs" Link="Category.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountActivity.cs" />
     <Compile Include="../../Goblin Vault/Services/MainAccountStatement.cs" />
     <Compile Include="../../Goblin Vault/Services/MonthlySpendingMoney.cs" />
     <Compile Include="../../Goblin Vault/Services/SpendingPeriod.cs" />
@@ -49,6 +50,8 @@
     <Compile Include="../../Goblin Vault/Services/ProfileSyncEngine.cs" Link="ProfileSyncEngine.cs" />
     <Compile Include="../../Goblin Vault/Models/Enums.cs" Link="Enums.cs" />
     <Compile Include="../../Goblin Vault/Models/ReceiptOcrSuggestion.cs" Link="ReceiptOcrSuggestion.cs" />
+    <Compile Include="../../Goblin Vault/Repositories/ITransactionRepository.cs" />
+    <Compile Include="../../Goblin Vault/Repositories/JsonTransactionRepository.cs" />
     <Compile Include="../../Goblin Vault/Repositories/StoredTransactionRecord.cs" Link="StoredTransactionRecord.cs" />
     <Compile Include="../../Goblin Vault/Services/PersonalFinanceMath.cs" Link="PersonalFinanceMath.cs" />
     <Compile Include="../../Goblin Vault/Services/PaydayPlanning.cs" Link="PaydayPlanning.cs" />
@@ -61,6 +64,7 @@
     <Compile Include="../../Goblin Vault/Services/ReceiptLineParser.cs" Link="ReceiptLineParser.cs" />
     <Compile Include="../../Goblin Vault/Services/ReceiptLineModel.cs" />
     <Compile Include="../../Goblin Vault/Services/SharedScannerModel.cs" />
+    <Compile Include="../../Goblin Vault/Services/ScannerLearning.Quality.cs" />
     <Compile Include="../../Goblin Vault/Services/ScannerLearning.cs" />
     <Compile Include="../../Goblin Vault/Services/ReceiptModelUpdates.cs" />
     <Compile Include="../../Goblin Vault/Services/ReceiptProductMemory.cs" />

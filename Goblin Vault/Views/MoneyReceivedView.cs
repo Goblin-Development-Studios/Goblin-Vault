@@ -69,7 +69,30 @@ internal static class MoneyReceivedView
         var note = Entry(L.T("Note (optional)"), existing?.Note); note.MaxLength = 300;
         var linked = expense?.Id ?? existing?.ExpenseId;
         var original = expense ?? FinanceWorkspaceService.Instance.Transactions.FirstOrDefault(t => t.Id == linked);
-        if (original != null)
+        if (expense == null)
+        {
+            var choices = FinanceWorkspaceService.Instance.Transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved)
+                .OrderByDescending(t => t.Date).ToArray();
+            var filter = new SearchBar { Placeholder = L.T("Find a purchase") };
+            var picker = new Picker { Title = L.T("Repayment for") };
+            var options = choices;
+            void Filter()
+            {
+                var query = filter.Text?.Trim() ?? "";
+                options = choices.Where(t => t.Id == linked || t.CounterpartyDisplay.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                    t.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase)).Take(50).ToArray();
+                if (original != null && linked == original.Id && !options.Contains(original)) options = [original, .. options];
+                var keep = linked;
+                picker.ItemsSource = new[] { L.T("Unlinked") }.Concat(options.Select(t => $"{L.Date(t.Date)} · {t.CounterpartyDisplay} · {t.AmountDisplay}")).ToArray();
+                picker.SelectedIndex = Array.FindIndex(options, t => t.Id == keep) + 1;
+            }
+            filter.TextChanged += (_, _) => Filter(); Filter();
+            picker.SelectedIndexChanged += (_, _) => linked = picker.SelectedIndex > 0 ? options[picker.SelectedIndex - 1].Id : null;
+            var match = Stack(filter, picker); form.Form.Add(match);
+            void ShowMatch() => match.IsVisible = kinds[kind.SelectedIndex] == MoneyInKind.Repayment;
+            kind.SelectedIndexChanged += (_, _) => ShowMatch(); ShowMatch();
+        }
+        else if (original != null)
         {
             var source = Text($"{L.T("Repayment for")} {original.CounterpartyDisplay} · {original.AmountDisplay}", 16, bold: true);
             form.Form.Add(source);

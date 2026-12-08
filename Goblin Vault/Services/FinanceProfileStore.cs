@@ -49,7 +49,12 @@ public sealed class FinanceProfileStore
         if (!Profile.SeenGettingStarted) Write(Profile with { SeenGettingStarted = true });
     }
 
-    public void SetMainAccount(MainBankAccount? account) => Write(Profile with { MainAccount = account });
+    public void SetMainAccount(MainBankAccount? account, RegionalPreferences? openingRegion = null)
+    {
+        if (openingRegion != null && openingRegion.Currency != Profile.Region.Currency && HasFinancialRecords)
+            throw new InvalidOperationException(L.T("This ledger already contains amounts in its base currency."));
+        Write(Profile with { MainAccount = account, Region = openingRegion ?? Profile.Region });
+    }
 
     public void SavePhysicalAsset(PhysicalAsset asset, PhysicalAsset? original)
     {
@@ -106,6 +111,7 @@ public sealed class FinanceProfileStore
             throw new ArgumentException(L.T("This account is used by expenses."));
         if (Profile.IncomingPayments.Any(p => p.AccountId == id))
             throw new ArgumentException(L.T("This account is used by incoming payments."));
+        if (Profile.HoldingSales.Any(s => s.AccountId == id)) throw new ArgumentException(L.T("This account has investment sales."));
         if (Profile.FundTransfers.Any(t => t.From == id || t.To == id))
             throw new ArgumentException(L.T("Remove the transfers for this account first."));
         Write(Profile with { FundAccounts = Profile.FundAccounts.Where(a => a.Id != id).ToList() });
@@ -156,7 +162,7 @@ public sealed class FinanceProfileStore
 
     public int ApplyMarketValues(IEnumerable<(InvestmentHolding Before, decimal Price, DateOnly Date)> values,
         IReadOnlyDictionary<Guid, string>? resolvedListings = null,
-        IReadOnlyList<(PhysicalAsset Before, PhysicalAsset After)>? metals = null)
+        IReadOnlyList<(PhysicalAsset Before, PhysicalAsset After)>? metals = null, IReadOnlyDictionary<Guid, NativeQuote>? quotes = null)
     {
         var next = Profile;
         var checkedCount = 0;
@@ -165,8 +171,9 @@ public sealed class FinanceProfileStore
             if (date < before.AsOf || !next.Holdings.Contains(before)) continue;
             checkedCount++;
             var quoteId = before.QuoteId ?? resolvedListings?.GetValueOrDefault(before.Id);
-            if (price != before.UnitValue || date != before.AsOf || quoteId != before.QuoteId)
-                next = WithHolding(next, before with { UnitValue = price, AsOf = date, QuoteId = quoteId });
+            var native = quotes?.GetValueOrDefault(before.Id) ?? before.NativePrice;
+            if (price != before.UnitValue || date != before.AsOf || quoteId != before.QuoteId || native != before.NativePrice)
+                next = WithHolding(next, before with { UnitValue = price, AsOf = date, QuoteId = quoteId, NativePrice = native });
         }
         foreach (var (before, after) in metals ?? [])
         {
@@ -177,6 +184,20 @@ public sealed class FinanceProfileStore
         }
         if (!ReferenceEquals(next, Profile)) Write(next);
         return checkedCount;
+    }
+
+    public void SellHolding(InvestmentHolding expected, decimal units, decimal gross, decimal fees, DateOnly date)
+    {
+        if (!Profile.Holdings.Contains(expected)) throw new InvalidOperationException(L.T("This holding changed. Reopen it before selling."));
+        if (units <= 0 || units > expected.Units || gross <= 0 || fees < 0 || fees > gross ||
+            decimal.Round(gross, 2) != gross || decimal.Round(fees, 2) != fees || date < expected.PurchasedOn || date == default || date > DateOnly.FromDateTime(DateTime.Today))
+            throw new ArgumentException(L.T("Check the units, proceeds, fees and sale date."));
+        var cost = units == expected.Units ? expected.Cost : decimal.Round(expected.Cost * (units / expected.Units), 2, MidpointRounding.AwayFromZero);
+        var remaining = Profile.Holdings.Where(h => h.Id != expected.Id).ToList();
+        if (units < expected.Units) remaining.Add(expected with { Units = expected.Units - units, Cost = expected.Cost - cost });
+        Write(Profile with { Holdings = remaining,
+            HoldingMarks = units == expected.Units ? Profile.HoldingMarks.Where(m => m.HoldingId != expected.Id).ToList() : Profile.HoldingMarks,
+            HoldingSales = [.. Profile.HoldingSales, new(Guid.NewGuid(), expected.AccountId, expected.Id, expected.Name, date, units, gross, fees, cost) { PurchasedOn = expected.PurchasedOn }] });
     }
 
     public void RemoveHolding(Guid id) => Write(Profile with { Holdings = Profile.Holdings.Where(h => h.Id != id).ToList(), HoldingMarks = Profile.HoldingMarks.Where(x => x.HoldingId != id).ToList() });
@@ -195,11 +216,21 @@ public sealed class FinanceProfileStore
     }
     public void DeleteTransfer(Guid id) => Write(Profile with { FundTransfers = Profile.FundTransfers.Where(t => t.Id != id).ToList() });
 
-    public void SaveSpendingCycle(SpendingCycleSettings settings)
+    public void SaveSpendingCycle(SpendingCycleSettings settings, DateOnly? effectiveFrom = null)
     {
         if (settings.SalaryId is Guid id && !Profile.Items.Any(i => i.Kind == RecurringItemKind.Income && i.Id == id))
             throw new ArgumentException(L.T("Choose a salary for this period."));
-        Write(Profile with { SpendingCycle = settings });
+        var history = new List<PastSpendingCycle>();
+        if (effectiveFrom is DateOnly from && from > DateOnly.MinValue)
+        {
+            var until = from.AddDays(-1);
+            if (SpendingPeriod.For(Profile with { SpendingCycle = settings, PastCycles = [] }, from).ReportMonth <
+                SpendingPeriod.For(Profile, until).ReportMonth)
+                throw new ArgumentException(L.T("Choose a later start date to keep the reporting months in order."));
+            history.AddRange(Profile.PastCycles.Where(c => c.Until < until));
+            history.Add(new(until, Profile.CycleOn(until)));
+        }
+        Write(Profile with { SpendingCycle = settings, PastCycles = history });
     }
 
     public void RememberShop(string name)
@@ -210,7 +241,15 @@ public sealed class FinanceProfileStore
     }
 
     public void SaveName(string name) => Write(Profile with { DisplayName = name.Trim() });
-    public void SaveRegion(RegionalPreferences preferences) => Write(Profile with { Region = preferences });
+    public bool HasFinancialRecords => Profile.MainAccount != null || Profile.FundAccounts.Count + Profile.Items.Count +
+        Profile.PhysicalAssets.Count + Profile.IncomingPayments.Count + Profile.HistoricalSavings.Count + Profile.IncomeReceipts.Count +
+        Profile.Preferences.Count + Profile.Budgets.Count > 0;
+    public void SaveRegion(RegionalPreferences preferences)
+    {
+        if (preferences.Currency != Profile.Region.Currency && HasFinancialRecords)
+            throw new InvalidOperationException(L.T("This ledger already contains amounts in its base currency."));
+        Write(Profile with { Region = preferences });
+    }
 
     public void SetIncomeReceipt(Guid itemId, DateOnly date, IncomeReceipt? expected, decimal? amount, DateOnly receivedOn)
     {
@@ -383,6 +422,13 @@ public sealed class FinanceProfileStore
     public static void Validate(FinanceProfile profile)
     {
         L.Validate(profile.Region);
+        if (profile.PastCycles == null || profile.PastCycles.DistinctBy(c => c.Until).Count() != profile.PastCycles.Count ||
+            profile.PastCycles.Any(c => c.Until == default || c.Settings is not { StartDay: >= 1 and <= 31 }))
+            throw new ArgumentException(L.T("Check the spending period dates."));
+        if (profile.HoldingSales == null || profile.HoldingSales.Select(s => s.Id).Distinct().Count() != profile.HoldingSales.Count ||
+            profile.HoldingSales.Any(s => s.Units <= 0 || s.Gross <= 0 || s.Fees < 0 || s.Fees > s.Gross || s.ReleasedCost < 0 ||
+                !profile.FundAccounts.Any(a => a.Id == s.AccountId && a.Investment)))
+            throw new ArgumentException(L.T("Check the units, proceeds, fees and sale date."));
         if (profile.SpendingCycle is not { StartDay: >= 1 and <= 31 })
             throw new ArgumentException(L.T("Choose a start day from 1 to 31."));
         if (profile.Shops is null || profile.Shops.Any(s => string.IsNullOrWhiteSpace(s.Name) || s.Id != ShopNames.Record(s.Name).Id)
@@ -413,6 +459,14 @@ public sealed class FinanceProfileStore
             throw new ArgumentException(L.T("Check account names, transfer accounts, dates and amounts."));
         if (profile.FundAccounts.Any(a => a.Spending && a.Investment) || profile.FundTransfers.Any(t => t.Pattern?.Valid() == false))
             throw new ArgumentException(L.T("Check the account type and transfer schedule."));
+        void CheckStatement(ForeignStatement? snapshot, decimal opening)
+        {
+            if (snapshot != null && (!L.Currencies.Contains(snapshot.Currency) || snapshot.Currency == profile.Region.Currency ||
+                snapshot.LedgerRate <= 0 || snapshot.RateDate == default || snapshot.Converted != opening))
+                throw new ArgumentException(L.T("Check the original balance, currency and exchange rate."));
+        }
+        if (profile.MainAccount is { } primary) CheckStatement(primary.StatementCurrency, primary.OpeningBalance);
+        foreach (var fund in profile.FundAccounts) CheckStatement(fund.StatementCurrency, fund.OpeningBalance);
         PeriodBudgets.Validate(profile);
         if (profile.PhysicalAssets is null || profile.PhysicalAssets.DistinctBy(a => a.Id).Count() != profile.PhysicalAssets.Count ||
             profile.PhysicalAssets.Any(a => a.Id == Guid.Empty || !Enum.IsDefined(a.Kind) || string.IsNullOrWhiteSpace(a.Name) ||

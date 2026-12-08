@@ -1,12 +1,22 @@
 namespace Goblin_Vault.Models;
 
-public sealed class SavingsGoalMovement
+public sealed record SavingsGoalMovement
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid SavingsGoalId { get; init; }
     public string GoalName { get; init; } = string.Empty;
     public DateOnly Date { get; init; }
     public decimal AmountChf { get; init; }
+    // Missing on pre-update records, whose cash left Main for an unspecified destination.
+    public bool ReservedInAccount { get; init; }
+    public Guid? FromAccount { get; init; }
+    public Guid? ToAccount { get; init; }
+    public decimal BankChange(Guid? account)
+    {
+        if (TransactionId.HasValue || ReservedInAccount) return 0;
+        if (FromAccount == account) return -AmountChf;
+        return ToAccount == account && (FromAccount.HasValue || ToAccount.HasValue) ? AmountChf : 0;
+    }
     public Guid? TransactionId { get; init; }
     public string? Notes { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;

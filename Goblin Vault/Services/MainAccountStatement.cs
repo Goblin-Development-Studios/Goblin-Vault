@@ -42,7 +42,7 @@ public sealed record MainAccountStatement(decimal CarriedIn, decimal Income, dec
         foreach (var row in expenses.Where(t => t.ReviewStatus == ReviewStatus.Approved && (t.AccountId is null || !profile.FundAccounts.Any(a => a.Id == t.AccountId)) && !paidBills.Contains(t.Id)))
             Post(row.DateIsMonthOnly ? PaydayPlanning.OnDay(row.Date, 31) : row.Date, row.AmountChf, ref spending, -1);
         foreach (var contribution in contributions.Where(m => m.TransactionId is null))
-            Post(contribution.Date, contribution.AmountChf, ref transfers, -1);
+            Post(contribution.Date, -contribution.BankChange(null), ref transfers, -1);
 
         foreach (var transfer in profile.FundTransfers.Where(t => t.From is null || t.To is null))
         {

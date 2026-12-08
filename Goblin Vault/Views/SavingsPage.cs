@@ -8,6 +8,7 @@ namespace Goblin_Vault.Views;
 public sealed class SavingsPage : FinancePage
 {
     protected override string SectionRoute => "savings";
+    private int _historyStart;
     private readonly ISavingsGoalService _service = SavingsGoalService.Instance;
     public SavingsPage() { Prepare(this, L.T("Savings")); RefreshWithAccount(this, Render); }
     protected override void OnAppearing() { base.OnAppearing(); RenderIfChanged(Render); }
@@ -37,14 +38,40 @@ public sealed class SavingsPage : FinancePage
                 Text(goal.DueDate.HasValue ? L.F($"Target: {L.Date(goal.DueDate.Value)}") : L.T("No target date"), 13, Muted), Text(guidance, 14, Muted),
                 Actions(Button(L.T("Add savings"), () => Contribute(goal), true), Button(L.T("Edit goal"), () => Edit(goal)))));
         }
-        var history = _service.Movements.OrderByDescending(m => m.Date).Take(10).ToArray();
+        var history = _service.Movements.OrderByDescending(m => m.Date).ThenByDescending(m => m.CreatedAt).ToArray();
         if (history.Length > 0) body.Add(Text(L.T("Recent contributions"), 20, bold: true));
-        foreach (var movement in history) body.Add(Card(Text($"{movement.GoalName} · {Money(movement.AmountChf)}", 16, bold: true),
-            Text($"{L.Date(movement.Date)} · {movement.Notes}", 13, Muted), Button(L.T("Undo contribution"), async () => {
+        _historyStart = Math.Clamp(_historyStart, 0, Math.Max(0, (history.Length - 1) / 10 * 10));
+        foreach (var movement in history.Skip(_historyStart).Take(10))
+        {
+            var assign = Button(L.T("Choose accounts"), () => Assign(movement));
+            assign.IsVisible = movement.TransactionId == null;
+            body.Add(Card(Text($"{movement.GoalName} · {Money(movement.AmountChf)}", 16, bold: true),
+            Text($"{L.Date(movement.Date)} · {movement.Notes}", 13, Muted), assign, Button(L.T("Undo contribution"), async () => {
                 if (!await DisplayAlertAsync(L.T("Undo contribution?"), L.T("This removes the contribution from the goal's saved balance."), L.T("Undo"), L.T("Cancel"))) return;
                 _service.DeleteMovement(movement.Id); CheckSaved(); Render();
             })));
+        }
+        var pages = new PagingFooter(); pages.UpdateRange(_historyStart, Math.Min(10, history.Length - _historyStart), history.Length);
+        pages.PageRequested += delta => { _historyStart += delta * 10; Render(); }; body.Add(pages);
         PageBody = Scroll(body);
+    }
+    private async Task Assign(SavingsGoalMovement movement)
+    {
+        var form = new FinanceFormPage(L.T("Choose accounts"));
+        var from = new PayingAccountField(movement.FromAccount, label: "From account");
+        var to = new PayingAccountField(movement.ToAccount, label: "To account");
+        var mode = new Picker { ItemsSource = new[] { L.T("Reserve in this account"), L.T("Transfer to another account") },
+            SelectedIndex = movement.ReservedInAccount || movement.FromAccount == movement.ToAccount ? 0 : 1 };
+        to.IsVisible = mode.SelectedIndex == 1;
+        mode.SelectedIndexChanged += (_, _) => to.IsVisible = mode.SelectedIndex == 1;
+        form.Form.Add(Text($"{movement.GoalName} · {Money(movement.AmountChf)} · {L.Date(movement.Date)}", 16));
+        form.Form.Add(Field(L.T("How are you saving?"), mode)); form.Form.Add(from); form.Form.Add(to);
+        form.Finish(async () => {
+            if (!ReferenceEquals(_service, SavingsGoalService.Instance)) throw new InvalidOperationException(L.T("Reopen the contribution and check the accounts."));
+            _service.AssignAccounts(movement, from.Read(), mode.SelectedIndex == 1 ? to.Read() : from.Read(), mode.SelectedIndex == 0);
+            CheckSaved(); await Navigation.PopModalAsync(); Render();
+        });
+        await Navigation.PushModalAsync(new NavigationPage(form));
     }
     private void CheckSaved() { if (!string.IsNullOrWhiteSpace(_service.LastError)) throw new IOException(_service.LastError); }
     private async Task Contribute(SavingsGoal goal)
@@ -53,11 +80,23 @@ public sealed class SavingsPage : FinancePage
         var form = new FinanceFormPage(L.F($"Save for {goal.Name}"));
         var amount = Entry("0.00", money: true);
         var date = new DatePicker { Format = L.Current.DateFormat, Date = DateTime.Today, TextColor = Ink };
+        var source = new PayingAccountField(null, label: "From account");
+        var destination = new PayingAccountField(null, label: "To account");
+        var mode = new Picker { ItemsSource = new[] { L.T("Reserve in this account"), L.T("Transfer to another account") }, SelectedIndex = 0 };
+        destination.IsVisible = false;
+        mode.SelectedIndexChanged += (_, _) => destination.IsVisible = mode.SelectedIndex == 1;
+        form.Form.Add(Field(L.T("How are you saving?"), mode));
+        form.Form.Add(source); form.Form.Add(destination);
         form.Form.Add(Field(L.F($"Contribution ({L.Currency})"), amount, L.T("Record money you have already put aside. This is a savings transfer and does not create an expense."))); form.Form.Add(Field(L.T("Date"), date));
         form.Finish(async () => {
             var contributionDate = DateOnly.FromDateTime(date.Date ?? DateTime.Today);
             if (contributionDate > DateOnly.FromDateTime(DateTime.Today)) throw new ArgumentException(L.T("Use today's date or an earlier date for money already saved."));
-            _service.AddMovement(goal.Id, contributionDate, ReadMoney(amount, "contribution", false), L.T("Savings contribution"));
+            var from = source.Read();
+            var transfer = mode.SelectedIndex == 1;
+            var to = transfer ? destination.Read() : from;
+            if (transfer && from == to) throw new ArgumentException(L.T("Choose two different accounts."));
+            _service.AddMovement(goal.Id, contributionDate, ReadMoney(amount, "contribution", false), L.T("Savings contribution"),
+                reservedInAccount: !transfer, fromAccount: from, toAccount: to);
             CheckSaved(); await Navigation.PopModalAsync(); Render();
         }, L.T("Record contribution"));
         await Navigation.PushModalAsync(new NavigationPage(form));

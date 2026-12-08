@@ -20,6 +20,14 @@ public class TestActivity : Activity
         try
         {
             var stage = Intent?.GetStringExtra("stage") ?? "";
+            if (stage == "performance")
+            {
+                var directory = CacheDir!.AbsolutePath;
+                var timings = await Task.Run(() => LedgerPerformanceCheck.Run(directory));
+                label.Text = timings;
+                Log.Info("GoblinRecordCheck", timings);
+                return;
+            }
             if (stage is not ("migrate" or "receive")) throw new ArgumentException("Expected phone stage");
             var result = await DeviceRecordChecks.Run(stage, Intent!.GetStringExtra("run") ?? "");
             label.Text = result;

@@ -26,7 +26,7 @@ public sealed class YearOverviewPage : FinancePage
     }
     protected override void OnAppearing() { base.OnAppearing(); RenderIfChanged(Render); }
     private IReadOnlyList<YearReportRow> Report() => YearReport.Build(PersonalFinances.Instance,
-        PaymentPlanService.Instance.Book, FinanceWorkspaceService.Instance.Transactions, _year);
+        PaymentPlanService.Instance.Book, FinanceWorkspaceService.Instance.Transactions, _year, SavingsGoalService.Instance.Movements);
     private void ChangeYear(int year)
     {
         _year = Math.Clamp(year, 1900, 9998);
@@ -199,20 +199,30 @@ public sealed class YearOverviewPage : FinancePage
         if (rows.Any(r => r.Label == "Everyday spending budget" && r.Total != 0))
             Summary("Everyday spending budget", m => Value("Everyday spending budget", m));
         var closing = YearReport.MonthEnds(PersonalFinances.Instance, PaymentPlanService.Instance.Book,
-            FinanceWorkspaceService.Instance.Transactions, _year);
+            FinanceWorkspaceService.Instance.Transactions, _year, SavingsGoalService.Instance.Movements);
         var current = CurrentMonth;
+        var availableNow = MonthlySpendingMoney.Build(PersonalFinances.Instance, FinanceWorkspaceService.Instance.Transactions,
+            PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements, DateOnly.FromDateTime(DateTime.Today), RecurringExpenseStore.Current.Plans).Left;
         LineOf(m => {
             var previous = new DateOnly(_year, m, 1).AddMonths(-1);
             var heading = L.F($"vs. {L.Month(previous, m == 1 ? "MMM yyyy" : "MMM")}");
             return ClosingRow(L.T("Month-end summary"), L.Currency, heading, TotalColor, Muted, true);
         }, autoHeight: true);
-        void Compare(Func<DateOnly, string> title, Func<WorksheetMonth, decimal> select, bool remainder = false)
+        void Compare(Func<DateOnly, string> title, Func<WorksheetMonth, decimal> select, bool remainder = false, bool confirmed = false)
         {
             LineOf(m => {
                 var date = new DateOnly(_year, m, 1);
                 var label = L.T(title(date));
-                decimal? value = closing.TryGetValue(date, out var result) ? select(result) : null;
-                decimal? prior = closing.TryGetValue(date.AddMonths(-1), out var previous) ? select(previous) : null;
+                decimal? AmountOn(DateOnly period)
+                {
+                    closing.TryGetValue(period, out var result);
+                    if (remainder && period == current)
+                        return availableNow + (confirmed ? 0 : result?.PendingIncome ?? 0);
+                    if (result == null || (confirmed && period > current)) return null;
+                    return select(result);
+                }
+                var value = AmountOn(date);
+                var prior = AmountOn(date.AddMonths(-1));
                 var trend = "—";
                 var color = Muted;
                 if (value is decimal amount && prior is decimal baseline)
@@ -223,21 +233,21 @@ public sealed class YearOverviewPage : FinancePage
                     {
                         var arrow = delta > 0 ? "↑ " : "↓ ";
                         trend = arrow + (WorksheetMonth.ComparisonRate(amount, baseline) is decimal rate
-                            ? Math.Abs(rate).ToString("P2", L.NumberCulture) : L.Money(Math.Abs(delta)));
+                            ? L.Money(Math.Abs(delta)) + " · " + Math.Abs(rate).ToString("P1", L.NumberCulture) : L.Money(Math.Abs(delta)));
                         color = (delta > 0) == remainder ? Green : Color.FromArgb("#9A3731");
                     }
                 }
                 var row = ClosingRow(label, value.HasValue ? L.Number(value.Value) : "—", trend,
                     remainder ? MonthColor : Colors.White, color, remainder);
-                if (remainder) row.AutomationId = $"year-remaining-{m}";
+                if (confirmed) row.AutomationId = $"year-remaining-{m}";
                 return row;
             }, autoHeight: true);
         }
         Compare(_ => "Everyday expenses", m => m.Everyday);
         Compare(_ => "Bills & set-asides", m => m.Commitments);
         Compare(_ => "Total allocated", m => m.TotalAllocated);
-        Compare(date => date < current ? "Left at month-end" : date == current ? "Remaining so far" : "Projected remainder",
-            m => m.Remaining, remainder: true);
+        Compare(date => date < current ? "Left at month-end" : "Remaining so far", m => m.ConfirmedRemaining, remainder: true, confirmed: true);
+        Compare(_ => "Expected at period end", m => m.Remaining, remainder: true);
         var targets = PersonalFinances.Instance.Profile.HistoricalSavings.Where(s => s.IsTarget && s.Month.Year == _year).ToArray();
         if (targets.Length > 0)
         {
@@ -394,7 +404,7 @@ public sealed class YearOverviewPage : FinancePage
         form.Form.Add(Text(L.T("Each month has its own income, fixed costs, saving set-asides and expense totals, like your spreadsheet."), 16));
         form.Form.Add(Text(L.T("Click income or fixed-cost amounts to adjust that month only. The checkbox changes paid status; green and a check mean paid. A dot marks a monthly adjustment.")));
         form.Form.Add(Text(L.T("Expenses follow your spending period. Imported expenses keep their original worksheet. The summary deducts expenses, fixed costs, bills, set-asides and net transfers from the income for that period.")));
-        form.Form.Add(Text(L.T("The arrows compare consecutive periods. Green means lower costs or more money left. The percentage is the change divided by the current amount, as in Excel.")));
+        form.Form.Add(Text(L.T("The arrows compare consecutive periods. Green means lower costs or more money left. Percentage changes use the previous period as their baseline.")));
         form.Form.Add(Text(L.T("The imported yearly plan includes forecasts. Saving set-asides are separate from spending; their green marks mean set aside. Target balances are the original workbook snapshot, not today's balances.")));
         form.Form.Add(Button(L.T("Close"), () => Navigation.PopModalAsync()));
         await Navigation.PushModalAsync(new NavigationPage(form));

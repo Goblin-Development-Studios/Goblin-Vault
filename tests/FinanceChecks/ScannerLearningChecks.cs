@@ -158,6 +158,17 @@ internal static class ScannerLearningChecks
         observer.SetEnabled(true); handler.Offline=true; observer.Record(Review(true)); await observer.SyncAsync(true);
         observer.SetEnabled(false); handler.Offline=false; var requests=handler.Writes.Count; await observer.SyncAsync(true);
         Assert(requests==handler.Writes.Count,"opting out discards unsent feedback");
+        const string version = "0-9-23_m1_p0";
+        for (int i=0; i<3; i++) {
+            var device=Device(i,"quality"); device.SetEnabled(true);
+            device.RecordQuality(version, i == 0 ? ["saved","price"] : i == 1 ? ["abandoned"] : ["saved","unchanged"]);
+            await device.SyncAsync(true,version);
+            Assert(i == 2 || device.QualityReports.Count == 0, "small app and model cohorts remain private");
+        }
+        observer=Device(3,"pc"); await observer.SyncAsync(true,version);
+        var quality=observer.QualityReports[version+"/"+week];
+        Assert(quality["saved"]==2 && quality["unchanged"]==1 && quality["abandoned"]==1 && quality["price"]==1,
+            "versioned counts distinguish edits, abandoned scans and clean saves");
         using var regular=new HttpClient {BaseAddress=server};
         using var privateRead=await regular.GetAsync(prefix+"/private/"+unique+"0"+query+"&auth="+VaultEmulatorChecks.Token(unique+"3"));
         Assert(privateRead.StatusCode==HttpStatusCode.Unauthorized,"another account cannot read an individual's feedback bookkeeping");

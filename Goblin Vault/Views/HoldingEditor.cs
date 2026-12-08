@@ -15,6 +15,7 @@ internal sealed class HoldingEditor
     private bool purchase;
     private readonly string user = AccountData.UserId;
     private readonly string currency = L.Currency;
+    private NativeQuote? nativeQuote;
     private readonly Entry search = Entry(L.T("Name, ticker or ISIN"));
     private readonly Entry units = Entry("1");
     private readonly Picker weightUnit = new() { AutomationId = "holding-weight-unit", IsVisible = false };
@@ -149,7 +150,12 @@ internal sealed class HoldingEditor
             };
             valuation.Add(Field(L.T("How was this holding added?"), funding, L.T("Choose Already owned for an opening position. For a new purchase, enter the amount you paid and it will be deducted from this account’s cash.")));
         }
+        var boughtOn = new DatePicker { Date = existing?.PurchasedOn?.ToDateTime(TimeOnly.MinValue) ?? (existing == null ? DateTime.Today : null),
+            MaximumDate = DateTime.Today, Format = L.Current.DateFormat };
+        var purchasedDate = Field(L.T("Purchase date"), boughtOn);
+        purchasedDate.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(VisualElement.IsVisible), source: costField));
         valuation.Add(costField);
+        valuation.Add(purchasedDate);
         var holdingId = existing?.Id ?? Guid.NewGuid();
         save = page.Finish(async () => {
             if (!Active) throw new InvalidOperationException(L.T("Reopen this holding to see the latest valuation."));
@@ -157,7 +163,8 @@ internal sealed class HoldingEditor
                 throw new ArgumentException(L.T("Select a holding with a price and enter its quantity."));
             var holding = new InvestmentHolding(holdingId, account, types[kind.SelectedIndex], instrument.Name,
                 instrument.Symbol, instrument.Exchange, amount, this.purchase ? ReadMoney(paid, "cost", false) : 0, price,
-                statementFields.IsVisible ? DateOnly.FromDateTime(date.Date ?? DateTime.Today) : asOf) { QuoteId = instrument.QuoteId };
+                statementFields.IsVisible ? DateOnly.FromDateTime(date.Date ?? DateTime.Today) : asOf) { QuoteId = instrument.QuoteId, NativePrice = statementFields.IsVisible ? null : nativeQuote,
+                    PurchasedOn = this.purchase && boughtOn.Date is DateTime bought ? DateOnly.FromDateTime(bought) : null };
             commit(new(holding, history));
             await page.Navigation.PopModalAsync();
             refresh?.Invoke();
@@ -177,7 +184,7 @@ internal sealed class HoldingEditor
             instrument = new(existing.Name, existing.Symbol, existing.Exchange, "") { QuoteId = existing.QuoteId };
             Describe(instrument);
             selected.IsVisible = valuation.IsVisible = true; lookup.IsVisible = false;
-            unitValue = existing.UnitValue; history = initialHistory; asOf = existing.AsOf;
+            nativeQuote = existing.NativePrice; unitValue = existing.UnitValue; history = initialHistory; asOf = existing.AsOf;
             kindField.IsVisible = existing.QuoteId == null;
             statementFields.IsVisible = existing.QuoteId == null && existing.Symbol.Length == 0;
             unitsLabel.Text = QuantityLabel(existing.QuoteId);
@@ -286,10 +293,11 @@ internal sealed class HoldingEditor
             var prices = await provider.History(id, token, latest: true);
             if (instrument?.Currency is { Length: > 0 } expected && expected != prices.Currency)
                 throw new InvalidDataException();
-            var converted = await provider.InLedgerCurrency(prices, currency, token);
+            var native = await provider.ConvertQuote(prices, currency, token);
+            var converted = native.Price * native.LedgerRate;
             if (token.IsCancellationRequested || !Active) return;
             if (converted <= 0) throw new InvalidDataException();
-            history = prices; unitValue = converted; asOf = prices.Valuation.Date;
+            nativeQuote = native; history = prices; unitValue = converted; asOf = prices.Valuation.Date;
             if (!string.IsNullOrWhiteSpace(prices.Isin))
                 Describe(instrument! with { Isin = prices.Isin });
             quote.Text = PriceCaption();

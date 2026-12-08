@@ -184,7 +184,8 @@ public sealed class SavingsGoalService : ISavingsGoalService
         }
 
         _goals.Remove(goal);
-        _movements.RemoveAll(movement => movement.SavingsGoalId == goalId);
+        // Keep posted bank activity when the goal is removed.
+        _movements.RemoveAll(movement => movement.SavingsGoalId == goalId && movement.ReservedInAccount);
         SaveGoals();
         SaveMovements();
         GoalsChanged?.Invoke(this, EventArgs.Empty);
@@ -196,8 +197,10 @@ public sealed class SavingsGoalService : ISavingsGoalService
         DateOnly date,
         decimal amountChf,
         string notes,
-        Guid? transactionId = null)
+        Guid? transactionId = null, bool reservedInAccount = false, Guid? fromAccount = null, Guid? toAccount = null)
     {
+        if (!reservedInAccount && fromAccount.HasValue && fromAccount == toAccount)
+            throw new ArgumentException(L.T("Choose two different accounts."));
         if (amountChf == 0m)
         {
             return null;
@@ -225,6 +228,7 @@ public sealed class SavingsGoalService : ISavingsGoalService
             Date = date,
             AmountChf = amountChf,
             TransactionId = transactionId,
+            ReservedInAccount = reservedInAccount, FromAccount = fromAccount, ToAccount = toAccount,
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
             CreatedAt = now,
             UpdatedAt = now
@@ -237,6 +241,15 @@ public sealed class SavingsGoalService : ISavingsGoalService
         SaveMovements();
         GoalsChanged?.Invoke(this, EventArgs.Empty);
         return movement;
+    }
+
+    public void AssignAccounts(SavingsGoalMovement expected, Guid? from, Guid? to, bool reserve)
+    {
+        var index = _movements.IndexOf(expected);
+        if (index < 0 || expected.TransactionId != null || !reserve && from == to)
+            throw new InvalidOperationException(L.T("Reopen the contribution and check the accounts."));
+        _movements[index] = expected with { FromAccount = from, ToAccount = to, ReservedInAccount = reserve, UpdatedAt = DateTimeOffset.Now };
+        SaveMovements(); GoalsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public bool DeleteMovement(Guid movementId)
@@ -429,6 +442,7 @@ public sealed class SavingsGoalService : ISavingsGoalService
                 : movement.Date,
             AmountChf = movement.AmountChf,
             TransactionId = movement.TransactionId,
+            ReservedInAccount = movement.ReservedInAccount, FromAccount = movement.FromAccount, ToAccount = movement.ToAccount,
             Notes = movement.Notes,
             CreatedAt = movement.CreatedAt == default ? DateTimeOffset.Now : movement.CreatedAt,
             UpdatedAt = movement.UpdatedAt == default ? DateTimeOffset.Now : movement.UpdatedAt
@@ -495,7 +509,7 @@ public sealed class SavingsGoalService : ISavingsGoalService
             .Where(movement => movement.SavingsGoalId == goal.Id)
             .Sum(movement => movement.AmountChf);
 
-        if (movementTotal == 0m && !_movements.Any(movement => movement.SavingsGoalId == goal.Id))
+        if (!goal.FundingBaselineChf.HasValue && movementTotal == 0m && !_movements.Any(movement => movement.SavingsGoalId == goal.Id))
         {
             return false;
         }

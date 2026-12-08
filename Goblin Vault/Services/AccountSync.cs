@@ -25,6 +25,9 @@ public sealed partial class AccountSync
     private Microsoft.Maui.Dispatching.IDispatcherTimer? _timer;
     private string StatePath => Path.Combine(_folder, "account-sync-base.json");
     public string Status { get; private set; } = L.T("Connecting your account…");
+    internal AccountConflictException? CurrentConflict { get; private set; }
+    private readonly Dictionary<string, (AccountConflictException Edits, string Choice)> _choices = new();
+    public string ConflictDetail => CurrentConflict?.Difference ?? "";
     public bool HasConflict { get; private set; }
     public bool HasPendingChanges => !File.Exists(StatePath) || !JsonNode.DeepEquals(ReadLocal(), ReadJson(StatePath));
     public event EventHandler? Changed;
@@ -82,9 +85,11 @@ public sealed partial class AccountSync
         _http.Dispose();
     }
     private bool SameAccount => !_stopped && !ReopenAfterReset && _auth.IsSignedIn && _auth.UserId == _uid && AccountData.UserId == _uid;
-    public Task<bool> RefreshAsync(string? resolution = null) => RefreshCore(resolution, waitForTurn: true);
+    public Task<bool> RefreshAsync(string? resolution = null) => RefreshCore(resolution, waitForTurn: true, reviewed: CurrentConflict);
+    internal Task<bool> ResolveAsync(string choice, AccountConflictException reviewed) =>
+        RefreshCore(choice, waitForTurn: true, reviewed: reviewed);
 
-    private async Task<bool> RefreshCore(string? resolution, byte[]? supplied = null, bool enrolling = false, bool waitForTurn = false)
+    private async Task<bool> RefreshCore(string? resolution, byte[]? supplied = null, bool enrolling = false, bool waitForTurn = false, AccountConflictException? reviewed = null)
     {
         if (!SameAccount) return false;
         if (supplied is not null || waitForTurn) await _gate.WaitAsync();
@@ -92,6 +97,10 @@ public sealed partial class AccountSync
         try
         {
             if (!SameAccount) return false;
+            if (resolution is "local" or "remote" && reviewed != null)
+                _choices[reviewed.Message] = (reviewed, resolution);
+            string? Choose(AccountConflictException issue) =>
+                _choices.TryGetValue(issue.Message, out var selected) && issue.SameEdits(selected.Edits) ? selected.Choice : null;
             var auth = _auth;
             var token = await auth.GetIdTokenAsync();
             if (token is null) { Status = auth.LastError; return false; }
@@ -198,7 +207,7 @@ public sealed partial class AccountSync
                     if (!stored.Active || supplied is not null) await StoreVaultKey(key!, active: true);
                     Access = VaultAccess.Ready;
                 }
-                var merge = await Task.Run(() => PrepareMerge(root["v1"]?.AsObject() ?? new(), local, savedBaseline, baseline, resolution));
+                var merge = await Task.Run(() => PrepareMerge(root["v1"]?.AsObject() ?? new(), local, savedBaseline, baseline, Choose));
                 if (!SameAccount) return false;
                 if (editVersion != Interlocked.Read(ref _changeVersion)) continue;
                 // Detect file updates from other writers too before publishing or applying changes.
@@ -248,15 +257,16 @@ public sealed partial class AccountSync
                 }
                 else if (merge.WriteBaseline) await Task.Run(() => WriteFile(StatePath, merge.Data));
                 if (!SameAccount) return false;
-                HasConflict = false;
+                HasConflict = false; CurrentConflict = null; _choices.Clear();
                 pending |= editVersion != Interlocked.Read(ref _changeVersion);
                 Status = pending ? L.T("Changes waiting to sync.") : L.T("All changes synced.");
                 return true;
             }
             Status = L.T("Changes waiting to sync."); return false;
         }
-        catch (AccountConflictException)
+        catch (AccountConflictException conflict)
         {
+            CurrentConflict = conflict;
             HasConflict = true; Status = L.T("The same details changed on two devices. Review them in Account."); return false;
         }
         catch (VaultKeyStorageException)
@@ -272,17 +282,32 @@ public sealed partial class AccountSync
     }
     private sealed record SyncMerge(JsonObject Data, JsonObject? Upload, string[] ChangedFiles, bool WriteBaseline);
 
-    private static SyncMerge PrepareMerge(JsonObject cloud, JsonObject local, JsonObject savedBaseline, JsonObject baseline, string? resolution)
+    private static SyncMerge PrepareMerge(JsonObject cloud, JsonObject local, JsonObject savedBaseline, JsonObject baseline, Func<AccountConflictException, string?> choose)
     {
         var remote = Normalize(cloud, baseline["financeProfile"]!);
+        string? Compare(AccountConflictException issue)
+        {
+            if (issue.Message.StartsWith("/transactions/", StringComparison.Ordinal))
+            {
+                var id = issue.Message.Split('/')[2];
+                var row = local["transactions"]?[id] ?? remote["transactions"]?[id];
+                issue.RecordTitle = new[] { "Merchant", "Description" }.Select(k => row?[k]?.ToString()).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+            }
+            return choose(issue);
+        }
         var merged = new JsonObject();
         foreach (var (key, _) in Files)
         {
+            if (key == "financeProfile")
+            {
+                merged[key] = MergeProfile(baseline[key]!.AsObject(), local[key]!.AsObject(), remote[key]!.AsObject(), Compare);
+                continue;
+            }
             merged[key] = key == ReceiptNames
                 ? ReceiptProductMemory.Merge(baseline[key]!.AsObject(), local[key]!.AsObject(), remote[key]!.AsObject())
-                : AccountMerge.Merge(baseline[key], local[key], remote[key], "/" + key, resolution);
+                : AccountMerge.Merge(baseline[key], local[key], remote[key], "/" + key, choose: Compare);
         }
-        ResolveReserveConflicts(merged, local, remote, resolution);
+        ResolveReserveConflicts(merged, local, remote, null, choose);
         Validate(merged);
         JsonObject? upload = null;
         bool initialize = cloud["financeProfile"] is null;
@@ -299,6 +324,48 @@ public sealed partial class AccountSync
         }
         var changed = Files.Where(f => !JsonNode.DeepEquals(local[f.Key], merged[f.Key])).Select(f => f.Key).ToArray();
         return new(merged, upload, changed, !JsonNode.DeepEquals(savedBaseline, merged));
+    }
+
+    // Two devices can sell the same units offline. Resolve their position and sale receipts together,
+    // including when both devices leave the same number of units and a field merge would see no conflict.
+    internal static JsonNode? MergeProfile(JsonObject baseline, JsonObject local, JsonObject remote,
+        Func<AccountConflictException, string?> choose)
+    {
+        static ILookup<string, JsonNode> Sales(JsonObject profile) => (profile["HoldingSales"] as JsonArray ?? [])
+            .OfType<JsonNode>().ToLookup(s => s["HoldingId"]!.ToString());
+        var prior = Sales(baseline);
+        var here = Sales(local);
+        var there = Sales(remote);
+        JsonObject? localCopy = null, remoteCopy = null;
+        foreach (var id in here.Select(g => g.Key).Intersect(there.Select(g => g.Key)))
+        {
+            var oldIds = prior[id].Select(s => s["Id"]!.ToString()).ToHashSet();
+            var localIds = here[id].Select(s => s["Id"]!.ToString()).Where(s => !oldIds.Contains(s)).ToHashSet();
+            var remoteIds = there[id].Select(s => s["Id"]!.ToString()).Where(s => !oldIds.Contains(s)).ToHashSet();
+            if (localIds.IsSubsetOf(remoteIds) || remoteIds.IsSubsetOf(localIds)) continue;
+            static JsonObject Snapshot(IEnumerable<JsonNode> sales, JsonObject profile, string id)
+            {
+                var ordered = sales.OrderBy(s => s["Date"]!.ToString()).ThenBy(s => s["Id"]!.ToString()).ToArray();
+                var last = ordered[^1];
+                return new JsonObject {
+                    ["Summary"] = $"{last["Name"]} · {last["Date"]} · {L.T("Units sold")} {last["Units"]} · {L.Currency} {last["Gross"]}",
+                    ["Sales"] = new JsonArray(ordered.Select(s => s.DeepClone()).ToArray()),
+                    ["Holding"] = (profile["Holdings"] as JsonArray)?.FirstOrDefault(h => h?["Id"]?.ToString() == id)?.DeepClone()
+                };
+            }
+            var issue = new AccountConflictException("/financeProfile/HoldingSales/" + id, Snapshot(here[id], local, id), Snapshot(there[id], remote, id));
+            var side = choose(issue);
+            if (side is not ("local" or "remote")) throw issue;
+            var selected = side == "local" ? local : remote;
+            var other = side == "local" ? remoteCopy ??= remote.DeepClone().AsObject() : localCopy ??= local.DeepClone().AsObject();
+            foreach (var (collection, field) in new[] { ("Holdings","Id"), ("HoldingSales","HoldingId"), ("HoldingMarks","HoldingId") })
+            {
+                var target = other[collection]!.AsArray();
+                foreach (var row in target.Where(n => n?[field]?.ToString() == id).ToArray()) target.Remove(row);
+                foreach (var row in selected[collection]!.AsArray().Where(n => n?[field]?.ToString() == id)) target.Add(row!.DeepClone());
+            }
+        }
+        return AccountMerge.Merge(baseline, localCopy ?? local, remoteCopy ?? remote, "/financeProfile", choose: choose);
     }
 
     // Typed models supply defaults and ignore unknown fields. Apply only the user's edits to
@@ -347,7 +414,8 @@ public sealed partial class AccountSync
     }
     // Two devices can independently save valid contributions that together exceed the bill,
     // or one can pay while the other is still funding it. Resolve that bill and its receipts together.
-    internal static void ResolveReserveConflicts(JsonObject merged, JsonObject local, JsonObject remote, string? resolution)
+    internal static void ResolveReserveConflicts(JsonObject merged, JsonObject local, JsonObject remote, string? resolution,
+        Func<AccountConflictException, string?>? choose = null)
     {
         var mergedPlans = merged["paymentBook"]!["Plans"]!.AsArray();
         if (!mergedPlans.Any(p => p?["Reserve"] is JsonObject || p?["SetAsides"] is JsonArray { Count: > 0 })) return;
@@ -359,8 +427,16 @@ public sealed partial class AccountSync
             try { PaymentPlanService.Validate(new() { Plans = [plan], History = history }); }
             catch (InvalidDataException)
             {
-                var choice = resolution switch { "local" => local, "remote" => remote,
-                    _ => throw new AccountConflictException("/paymentBook/Plans/" + plan.Id) };
+                JsonNode BillAndReceipts(JsonObject tree)
+                {
+                    var bookNode = tree["paymentBook"]!;
+                    return new JsonObject {
+                        ["Plan"] = bookNode["Plans"]!.AsArray().SingleOrDefault(n => n?["Id"]?.Deserialize<Guid>() == plan.Id)?.DeepClone(),
+                        ["History"] = new JsonArray(bookNode["History"]!.AsArray().Where(n => n?["PlanId"]?.Deserialize<Guid>() == plan.Id).Select(n => n?.DeepClone()).ToArray())
+                    };
+                }
+                var issue = new AccountConflictException("/paymentBook/Plans/" + plan.Id, BillAndReceipts(local), BillAndReceipts(remote));
+                var choice = (choose?.Invoke(issue) ?? resolution) switch { "local" => local, "remote" => remote, _ => throw issue };
                 var chosenBook = choice["paymentBook"]!;
                 bool Same(JsonNode? node, string key) => node?[key]?.Deserialize<Guid>() == plan.Id;
                 var original = mergedPlans.Single(n => Same(n, "Id"));

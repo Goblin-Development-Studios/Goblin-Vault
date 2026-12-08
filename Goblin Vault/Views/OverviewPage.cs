@@ -68,7 +68,7 @@ public sealed partial class OverviewPage : FinancePage
         toggle.BackgroundColor = Pine; toggle.TextColor = Colors.White;
         toggle.BorderColor = Color.FromArgb("#688576");
         var hero = period.AwaitingFirstSalary ? BalanceCard(Text(L.T("Confirm your first salary deposit below to start this period."), 20, Colors.White, true))
-            : BalanceCard(Info(Text(L.T(period.Calendar ? "Left this month" : "Left this period"), 16, Brass, true), carryoverHelp),
+            : BalanceCard(Info(Text(L.F($"Left until {L.Date(period.End)}"), 16, Brass, true), carryoverHelp),
                 IncomeVisibility.WithEye(balance, "home-amount-visibility", Brass), toggle, breakdown);
         hero.AutomationId = "home-spending-card";
         body.Add(hero);
@@ -79,7 +79,7 @@ public sealed partial class OverviewPage : FinancePage
             body.Add(Text(L.T("An expected deposit is still pending. Confirm the amount that reached your bank in Income deposits below."), 14, Muted));
         if (!period.Calendar && !period.AwaitingFirstSalary)
         {
-            var periodLabel = profile.Profile.SpendingCycle.SalaryId.HasValue
+            var periodLabel = profile.Profile.CycleOn(today).SalaryId.HasValue
                 ? L.T("This period stays open until your next confirmed salary deposit.")
                 : L.F($"This period ends on {L.Date(period.End)}.");
             body.Add(Text(periodLabel, 14, Muted));
@@ -99,7 +99,7 @@ public sealed partial class OverviewPage : FinancePage
         scan.AutomationId = "home-scan-receipt";
         var received = Button(L.T("Add money received"), () => MoneyReceivedView.Edit(this, Render));
         received.AutomationId = "home-money-received";
-        body.Add(Actions(purchase, scan, received));
+        body.Insert(2, Actions(purchase, scan, received));
         body.Add(IncomeDeposits.CardFor(this, _depositMonth ?? new DateOnly(today.Year, today.Month, 1),
             month => { _depositMonth = month; Render(); }, Render, showMonthEditor: true));
         var categoryCard = Stack(Text(L.T("Where your money went"), 20, bold: true));

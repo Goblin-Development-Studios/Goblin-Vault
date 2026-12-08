@@ -69,6 +69,55 @@
         }
       }
     },
+    "scannerQuality": {
+      "$version": {
+        "weeks": {
+          "$week": {
+            ".validate": "auth !== null && auth.token.email_verified === true && newData.hasChildren(['week','last','private','stats']) && newData.child('week').val() + '' === $week && newData.child('week').val() <= now && newData.child('week').val() > now - 4838400000 && newData.child('week').val() % 604800000 === 345600000 && !data.child('private').child(auth.uid).child('seen').child(newData.child('last').val()).exists() && newData.child('private').child(auth.uid).child('seen').child(newData.child('last').val()).val() === true && ((!data.child('private').child(auth.uid).child('ballot/count').exists() && newData.child('private').child(auth.uid).child('ballot/count').val() === 1) || (data.child('private').child(auth.uid).child('ballot/count').isNumber() && newData.child('private').child(auth.uid).child('ballot/count').val() === data.child('private').child(auth.uid).child('ballot/count').val() + 1)) && ((!data.child('stats').child('reviewed').exists() && newData.child('stats').child('reviewed').val() === 1) || (data.child('stats').child('reviewed').isNumber() && newData.child('stats').child('reviewed').val() === data.child('stats').child('reviewed').val() + 1)) && ((!data.child('private').child(auth.uid).child('ballot/count').exists() && ((!data.child('stats').child('members').exists() && newData.child('stats').child('members').val() === 1) || (data.child('stats').child('members').isNumber() && newData.child('stats').child('members').val() === data.child('stats').child('members').val() + 1))) || (data.child('private').child(auth.uid).child('ballot/count').exists() && data.child('stats').child('members').val() === newData.child('stats').child('members').val())) && $version.matches(/^[0-9]{1,4}(-[0-9]{1,4}){1,3}_m[0-9]{1,8}_p[0-9]{1,2}$/)",
+            "week": {
+              ".write": "auth !== null && newData.exists()",
+              ".validate": "newData.isNumber()"
+            },
+            "last": {
+              ".write": "auth !== null && newData.exists()",
+              ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/)"
+            },
+            "private": {
+              "$uid": {
+                ".read": "auth !== null && auth.uid === $uid",
+                "seen": {
+                  "$id": {
+                    ".write": "auth !== null && newData.exists() && $uid === auth.uid && !data.exists()",
+                    ".validate": "newData.val() === true && $id === newData.parent().parent().parent().parent().child('last').val()"
+                  }
+                },
+                "ballot": {
+                  "count": {
+                    ".write": "auth !== null && newData.exists() && $uid === auth.uid",
+                    ".validate": "newData.isNumber() && newData.val() <= 256"
+                  }
+                }
+              }
+            },
+            "stats": {
+              ".read": "auth !== null && (!data.exists() || data.child('members').val() >= 3)",
+              "reviewed": {
+                ".write": "auth !== null && newData.exists()",
+                ".validate": "newData.isNumber()"
+              },
+              "members": {
+                ".write": "auth !== null && newData.exists()",
+                ".validate": "newData.isNumber()"
+              },
+              "$metric": {
+                ".write": "auth !== null && newData.exists() && $metric.matches(/^(shop|date|total|rounding|items|name|price|unchanged|saved|abandoned|totalOnly)$/)",
+                ".validate": "newData.isNumber() && ((!data.exists() && newData.val() === 1) || newData.val() === data.val() + 1)"
+              }
+            }
+          }
+        }
+      }
+    },
     "users": {
       "$uid": {
         "goblin-vault": {

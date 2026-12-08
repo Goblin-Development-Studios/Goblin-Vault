@@ -24,7 +24,10 @@ public static class MonthlyFixedCosts
         return rows;
     }
 
-    public static IEnumerable<(DateOnly Date, decimal Amount)> Posted(FinanceProfile profile, Guid? accountId, DateOnly start, DateOnly end)
+    public static IEnumerable<(DateOnly Date, decimal Amount)> Posted(FinanceProfile profile, Guid? accountId, DateOnly start, DateOnly end) =>
+        Postings(profile, accountId, start, end).Select(p => (p.Date, p.Amount));
+
+    public static IEnumerable<(DateOnly Date, decimal Amount, string Name)> Postings(FinanceProfile profile, Guid? accountId, DateOnly start, DateOnly end)
     {
         foreach (var group in profile.FixedCostStatuses.Where(s => s.Paid && s.AccountId == accountId &&
             (s.PaidOn.HasValue ? s.PaidOn >= start && s.PaidOn <= end : s.Month >= SpendingPeriod.MonthOf(start) && s.Month <= SpendingPeriod.MonthOf(end))).GroupBy(s => s.Month))
@@ -34,7 +37,7 @@ public static class MonthlyFixedCosts
             {
                 if (!rows.TryGetValue(status.ItemId, out var row)) continue;
                 var date = status.PaidOn ?? PaydayPlanning.OnDay(group.Key, row.ExpectedDay ?? 31);
-                if (date >= start && date <= end) yield return (date, row.Amount);
+                if (date >= start && date <= end) yield return (date, row.Amount, row.Name);
             }
         }
     }

@@ -36,11 +36,19 @@ public sealed class SpendingPeriodPage : FinancePage
         var body = Body();
         AddInfoHeading(body, L.T("Spending period"), L.T("Home, Expenses and Year use the same spending periods."));
         var accountingNote = L.T("A usual payday or start day on the 16th or later funds the following month. Confirmed salary periods start on the actual deposit date. Imported expenses keep their worksheet period.");
+        var open = SpendingPeriod.For(store.Profile, today);
+        var effective = new DatePicker { Date = open.End.AddDays(1).ToDateTime(TimeOnly.MinValue), Format = L.Current.DateFormat };
         var modeLabel = Text(L.T("Start a new period"), 13, Ink, true);
-        body.Add(Card(Stack(Info(modeLabel, L.T("Confirm your salary on Home. Its bank date starts a new period. Other deposits add income to the open period.") + "\n\n" + L.T("In shorter months the last day is used.") + "\n\n" + accountingNote), mode), dayField, salaryField, info, Button(L.T("Save"), async () => {
+        body.Add(Card(Stack(Info(modeLabel, L.T("Confirm your salary on Home. Its bank date starts a new period. Other deposits add income to the open period.") + "\n\n" + L.T("In shorter months the last day is used.") + "\n\n" + accountingNote), mode), dayField, salaryField, info, Field(L.T("Apply from"), effective), Button(L.T("Save"), async () => {
             if (mode.SelectedIndex == 2 && salary.SelectedIndex < 0) throw new ArgumentException(L.T("Choose a salary for this period."));
-            store.SaveSpendingCycle(new(mode.SelectedIndex == 1 ? day.SelectedIndex + 1 : 1,
-                mode.SelectedIndex == 2 ? incomes[salary.SelectedIndex].Id : null));
+            if (effective.Date is not DateTime start) throw new ArgumentException(L.T("Choose a start date."));
+            var from = DateOnly.FromDateTime(start);
+            var rule = new SpendingCycleSettings(mode.SelectedIndex == 1 ? day.SelectedIndex + 1 : 1,
+                mode.SelectedIndex == 2 ? incomes[salary.SelectedIndex].Id : null);
+            var next = SpendingPeriod.For(store.Profile with { SpendingCycle = rule, PastCycles = [] }, from);
+            if (!await DisplayAlertAsync(L.T("Change spending period?"),
+                L.F($"Entries before {L.Date(from)} keep their spending period. Entries on {L.Date(from)} belong to {L.Month(next.ReportMonth)}."), L.T("Save"), L.T("Cancel"))) return;
+            store.SaveSpendingCycle(rule, from);
             if (Parent is NavigationPage) await Navigation.PopAsync();
             else await ((AppShell)Shell.Current).OpenSectionAsync("home");
         }, true)));

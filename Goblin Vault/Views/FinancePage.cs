@@ -122,10 +122,12 @@ public class FinancePage : VaultPage
             ("Capital", "capital", AppIcons.Bank), ("Savings", "savings", AppIcons.Savings)
         ];
         var phone = DeviceInfo.Idiom == DeviceIdiom.Phone;
+        if (phone) sections = [("Home", "home", AppIcons.Home), ("Activity", "expenses", AppIcons.Expenses),
+            ("Plans", "payments", AppIcons.Payments), ("Capital", "capital", AppIcons.Bank)];
         var bar = new Grid { BackgroundColor = Colors.White, Padding = new Thickness(phone ? 4 : 12, 4), ColumnSpacing = 4 };
         foreach (var section in sections)
         {
-            var selected = SectionRoute == section.Route;
+            var selected = SectionRoute == section.Route || phone && (SectionRoute == "savings" && section.Route == "payments" || SectionRoute == "year" && section.Route == "expenses");
             var button = new Button {
                 Text = L.T(section.Label), ImageSource = AppIcons.Source(section.Icon, selected ? Green : Muted),
                 ContentLayout = new Microsoft.Maui.Controls.Button.ButtonContentLayout(phone ? Microsoft.Maui.Controls.Button.ButtonContentLayout.ImagePosition.Top : Microsoft.Maui.Controls.Button.ButtonContentLayout.ImagePosition.Left, 5),

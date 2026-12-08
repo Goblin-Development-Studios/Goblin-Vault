@@ -22,7 +22,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
         foreach (var a in Profile.FundAccounts)
             accounts.Add((a.Id, a.Name, a.Appearance ?? AccountPresentation.Default(false, a.Investment),
                 CapitalCategory.Resolve(Profile, a.CategoryId, a.Investment ? CapitalCategory.Investments : a.Spending ? CapitalCategory.Everyday : CapitalCategory.Savings),
-                FundBalances.Value(Profile, a, today, transactions, PaymentPlanService.Instance.Book)));
+                FundBalances.Value(Profile, a, today, transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements)));
         var entries = accounts.Select(a => new PieEntry(a.Name, a.Balance, () => OpenAccount(a.Id), AccountPresentation.CategoryName(a.Category)))
             .Concat(Profile.PhysicalAssets.Select(a => new PieEntry(a.Name, a.Value, () => PhysicalAssetsView.Edit(page, _store, refresh, a), L.T("Physical assets"))))
             .OrderByDescending(e => e.Amount).ThenBy(e => e.Name).ToArray();
@@ -42,14 +42,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
         manage.Margin = new Thickness(0, 14, 0, 0);
         SemanticProperties.SetHeadingLevel(manage, SemanticHeadingLevel.Level2);
         body.Add(manage);
-        if (Profile.MainAccount is null)
-        {
-            body.Add(Text(L.T("Expenses saved to Everyday spending and confirmed salary belong to your main account. Add its bank balance to include it in Total capital."), 14, Muted));
-            var addMain = Button(L.T("Add main bank account"), () => EditAccount(null, main: true), true);
-            addMain.AutomationId = "add-main-account";
-            body.Add(addMain);
-        }
-        var addAccount = Button(L.T("Add account"), () => EditAccount(null), Profile.MainAccount is not null);
+        var addAccount = Button(L.T("Add account"), () => EditAccount(null), true);
         addAccount.AutomationId = "capital-add-account";
         body.Add(Actions(addAccount,
             Button(L.T("Account categories"), ManageCategories)));
@@ -123,7 +116,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             if (fund?.Investment == true)
             {
                 portfolio.ForAccount(detail, body, fund, Render);
-                body.Add(Button(L.T("Edit account"), () => EditAccount(fund, false, detail)));
+                body.Add(Button(L.T("Edit account"), () => EditAccount(fund, detail)));
                 detail.SetSurface(Scroll(body)); return;
             }
             var caption = Text(L.T("Current balance"), 17, bold: true);
@@ -135,11 +128,14 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                 PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements, today);
             decimal? balance = main is not null
                 ? statement?.Balance
-                : FundBalances.Value(Profile, fund!, today, FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book);
+                : FundBalances.Value(Profile, fund!, today, FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements);
             if (balance is decimal amount)
             {
                 var value = Text(L.Money(amount), 32, AccountPresentation.Tint(look), true);
                 value.AutomationId = "capital-current-balance";
+                var openActivity = new TapGestureRecognizer();
+                openActivity.Tapped += async (_, _) => await AccountStatementView.Open(detail, id);
+                value.GestureRecognizers.Add(openActivity);
                 content.Add(value);
                 content.Add(Text(L.F($"As of {L.Date(today)}"), 14, Muted));
                 if (statement != null)
@@ -166,8 +162,10 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             }
             else content.Add(Text(L.F($"Tracking starts on {L.Date(main!.OpeningDate)}"), 14, Muted));
             body.Add(Card(content));
+            body.Add(Button(L.T("Account activity"), () => AccountStatementView.Open(detail, id)));
             if (main is not null || fund?.Spending == true) BudgetViews.ForAccount(detail, body, id, Render);
-            body.Add(Button(L.T(main is null ? "Edit account" : "Edit main account"), () => EditAccount(fund, main is not null, detail)));
+            body.Add(Button(L.T(main is null ? "Edit account" : "Edit main account"),
+                () => main is not null ? EditMainAccount(detail) : EditAccount(fund, detail)));
             detail.SetSurface(Scroll(body));
         }
         FinancePage.RefreshOnLedgerChanges(detail, Render);
@@ -228,35 +226,34 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
     private static DateOnly ReadDate(DatePicker picker) => DateOnly.FromDateTime(picker.Date ?? DateTime.Today);
     private async Task Close() { await page.Navigation.PopModalAsync(); refresh(); }
 
-    private async Task EditAccount(FundAccount? account, bool main = false, Page? owner = null)
+    private Task EditMainAccount(Page owner) =>
+        owner.Navigation.PushModalAsync(new NavigationPage(new MainBankAccountPage(_store, Close)));
+
+    private async Task EditAccount(FundAccount? account, Page? owner = null)
     {
         owner ??= page;
         var user = AccountData.UserId;
         var ledgerCurrency = L.Currency;
-        var bank = main ? Profile.MainAccount : null;
-        var form = new FinanceFormPage(L.T(main ? (bank is null ? "Add main bank account" : "Edit main account") :
-            account is null ? "Add account" : "Edit account"));
-        var name = Entry(L.T("Name"), main ? bank?.Name ?? L.T("Main bank account") : account?.Name);
-        var kinds = new List<string> { "Savings account", "Investment account" };
-        if (main || account is null && Profile.MainAccount is null) kinds.Add("Main bank account");
-        kinds.Add("Everyday account");
-        var kind = new Picker { ItemsSource = kinds.Select(L.T).ToArray(), SelectedIndex = main ? kinds.IndexOf("Main bank account") : account?.Spending == true ? kinds.IndexOf("Everyday account") : account?.Investment == true ? 1 : 0 };
-        var opening = Entry("0.00", Amount(bank?.OpeningBalance ?? account?.OpeningBalance ?? 0), true);
+        var form = new FinanceFormPage(L.T(account is null ? "Add account" : "Edit account"));
+        var name = Entry(L.T("Name"), account?.Name);
+        string[] kinds = ["Savings account", "Investment account", "Everyday account"];
+        var kind = new Picker { ItemsSource = kinds.Select(L.T).ToArray(), SelectedIndex = account?.Spending == true ? 2 : account?.Investment == true ? 1 : 0 };
+        var opening = Entry("0.00", Amount(account?.OpeningBalance ?? 0), true);
         opening.Keyboard = Keyboard.Text;
-        var chosenLook = bank?.Appearance ?? account?.Appearance;
-        var chosenCategory = bank?.CategoryId ?? account?.CategoryId;
+        var chosenLook = account?.Appearance;
+        var chosenCategory = account?.CategoryId;
         int currentKind = kind.SelectedIndex;
         AccountAppearance DefaultLook(int index) => AccountPresentation.Default(index >= 2, index == 1);
         CapitalCategory DefaultGroup(int index) => index >= 2 ? CapitalCategory.Everyday : index == 1 ? CapitalCategory.Investments : CapitalCategory.Savings;
         if (chosenCategory == DefaultGroup(currentKind).Id) chosenCategory = null;
         var style = new AccountAppearanceEditor(name, chosenLook ?? DefaultLook(currentKind));
-        if (!main) form.Form.Add(Field(L.T("Account type"), kind));
+        form.Form.Add(Field(L.T("Account type"), kind));
         form.Form.Add(Field(L.T("Name"), name));
         form.Form.Add(style.View);
         var openingField = Field(L.T("Bank balance"), opening);
         var today = DateOnly.FromDateTime(DateTime.Today);
         decimal CurrentCash() => account is null ? 0 : FundBalances.Breakdown(Profile, account, today,
-            FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book).Cash;
+            FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements).Cash;
         var initialCash = CurrentCash();
         var cash = Entry("0.00", Amount(initialCash), true);
         cash.AutomationId = "investment-cash";
@@ -264,7 +261,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
         var openingHoldings = new List<HoldingDraft>();
         var cashField = Stack(Field(L.F($"Cash in this account ({L.Currency})"), cash, L.T("Enter the cash shown by your broker. Add the investments you already own as holdings.")));
         form.Form.Add(cashField);
-        if (account is null && !main)
+        if (account is null)
         {
             var positions = Stack();
             var openingValue = Text("", 17, Green, true);
@@ -300,27 +297,27 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
         }
         var monthly = Entry("0.00", Amount(0), true);
         var first = DateInput(DateOnly.FromDateTime(DateTime.Today));
-        var openingDate = DateInput(bank?.OpeningDate ?? account?.ClosingDate ?? today);
+        var openingDate = DateInput(account?.ClosingDate ?? today);
         openingDate.MaximumDate = DateTime.Today;
-        if (bank is null && account is null) openingDate.Date = null;
+        if (account is null) openingDate.Date = null;
         var timing = new Picker();
         var dateField = Field(L.T("Statement balance date"), openingDate);
         var timingField = Field(L.T("When was this balance taken?"), timing,
             L.T("For a closing balance, enter the bank statement balance after all activity on that date. Only later dates change that balance. Confirm salary on Home using its actual bank date."));
-        var bankFields = Stack(timingField, dateField, openingField);
+        var foreign = new ForeignStatementFields(openingField, account?.StatementCurrency);
+        var bankFields = Stack(timingField, dateField, foreign.View);
         var standing = Stack(Field(L.T("Monthly transfer from everyday spending (optional)"), monthly),
             Field(L.T("First transfer date"), first));
         void UpdateFields()
         {
-            bool isMain = kinds[kind.SelectedIndex] == "Main bank account";
-            standing.IsVisible = !isMain && account is null;
+            standing.IsVisible = account is null;
             cashField.IsVisible = kinds[kind.SelectedIndex] == "Investment account";
             bankFields.IsVisible = !cashField.IsVisible;
-            timing.ItemsSource = new[] { L.T(isMain ? "Start of day" : "Before all recorded activity"), L.T("End of day") };
-            timing.SelectedIndex = bank != null ? (bank.IsClosingBalance ? 1 : 0) : account != null && account.ClosingDate == null ? 0 : 1;
-            dateField.IsVisible = isMain || timing.SelectedIndex == 1;
+            timing.ItemsSource = new[] { L.T("Before all recorded activity"), L.T("End of day") };
+            timing.SelectedIndex = account != null && account.ClosingDate == null ? 0 : 1;
+            dateField.IsVisible = timing.SelectedIndex == 1;
         }
-        timing.SelectedIndexChanged += (_, _) => dateField.IsVisible = kinds[kind.SelectedIndex] == "Main bank account" || timing.SelectedIndex == 1;
+        timing.SelectedIndexChanged += (_, _) => dateField.IsVisible = timing.SelectedIndex == 1;
         kind.SelectedIndexChanged += (_, _) => {
             if (kind.SelectedIndex < 0) return;
             style.ChangeTypeDefaults(DefaultLook(currentKind), DefaultLook(kind.SelectedIndex));
@@ -333,16 +330,11 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                 throw new InvalidOperationException(L.T("This account changed. Reopen it before saving."));
             if (!cashField.IsVisible && openingHoldings.Count > 0)
                 throw new ArgumentException(L.T("Choose an investment account or remove its opening holdings."));
-            if (!L.TryMoney(cashField.IsVisible ? cash.Text : opening.Text, out var balance)) throw new ArgumentException(L.T("Check the opening balance."));
+            var original = cashField.IsVisible ? null : foreign.Read();
+            decimal balance = original?.Converted ?? 0;
+            if (original == null && !L.TryMoney(cashField.IsVisible ? cash.Text : opening.Text, out balance)) throw new ArgumentException(L.T("Check the opening balance."));
             if (bankFields.IsVisible && dateField.IsVisible && !openingDate.Date.HasValue)
                 throw new ArgumentException(L.T("Choose the date of the bank balance you entered."));
-            if (kinds[kind.SelectedIndex] == "Main bank account")
-            {
-                if (Profile.MainAccount != bank) throw new InvalidOperationException(L.T("The main account has changed. Reopen it to edit the latest balance."));
-                _store.SetMainAccount(new(name.Text?.Trim() ?? "", balance, ReadDate(openingDate)) {
-                    Appearance = style.Look, CategoryId = chosenCategory, IsClosingBalance = timing.SelectedIndex == 1 });
-                await Close(); return;
-            }
             if (account is not null && Profile.FundAccounts.SingleOrDefault(a => a.Id == account.Id) != account)
                 throw new InvalidOperationException(L.T("This account changed. Reopen it before saving."));
             if (cashField.IsVisible && account is not null)
@@ -351,7 +343,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                 balance = account.OpeningBalance + balance - initialCash;
             }
             var fund = new FundAccount(draftAccountId, name.Text?.Trim() ?? "", balance, kind.SelectedIndex == 1) {
-                Spending = kinds[kind.SelectedIndex] == "Everyday account", Appearance = style.Look, CategoryId = chosenCategory,
+                Spending = kinds[kind.SelectedIndex] == "Everyday account", Appearance = style.Look, CategoryId = chosenCategory, StatementCurrency = original,
                 ClosingDate = cashField.IsVisible ? account?.ClosingDate : timing.SelectedIndex == 1 ? ReadDate(openingDate) : null };
             var amount = string.IsNullOrWhiteSpace(monthly.Text) ? 0 : ReadMoney(monthly, "transfer");
             FundTransfer? transfer = amount == 0 ? null : new(Guid.NewGuid(), null, fund.Id, amount, ReadDate(first), true, null);
@@ -362,15 +354,11 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             foreach (var draft in openingHoldings) InvestmentViews.SaveHistory(draft);
             await Close();
         });
-        if (bank is not null) form.Form.Add(Button(L.T("Remove main account"), async () => {
-            if (!await form.DisplayAlertAsync(L.T("Remove main account"), L.T("Remove the opening balance and stop tracking this account? Your expenses and transfers are kept."), L.T("Remove"), L.T("Cancel"))) return;
-            if (Profile.MainAccount != bank) throw new InvalidOperationException(L.T("The main account has changed. Reopen it to edit the latest balance."));
-            _store.SetMainAccount(null); await Close();
-        }));
         if (account is not null) form.Form.Add(Button(L.T("Delete account"), async () => {
             if (!await form.DisplayAlertAsync(L.T("Delete account"), account.Name, L.T("Delete"), L.T("Cancel"))) return;
             if (FinanceWorkspaceService.Instance.Transactions.Any(t => t.AccountId == account.Id) || RecurringExpenseStore.Current.Plans.Any(p => p.AccountId == account.Id)
                 || PaymentPlanService.Instance.Book.Plans.Any(p => p.AccountId == account.Id || p.Reserve?.AccountId == account.Id || p.SetAsides.Any(s => s.From == account.Id || s.To == account.Id))
+                || SavingsGoalService.Instance.Movements.Any(m => m.FromAccount == account.Id || m.ToAccount == account.Id)
                 || PaymentPlanService.Instance.Book.History.Any(h => h.AccountId == account.Id || h.Reserve?.AccountId == account.Id))
                 throw new ArgumentException(L.T("This account is used by expenses."));
             _store.DeleteFund(account.Id); await Close();

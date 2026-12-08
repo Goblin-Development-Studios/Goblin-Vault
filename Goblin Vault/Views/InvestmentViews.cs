@@ -33,7 +33,7 @@ internal sealed class InvestmentViews
         var profile = PersonalFinances.Instance.Profile;
         var positions = profile.Holdings.Where(h => h.AccountId == fund.Id).ToArray();
         var (cash, invested) = FundBalances.Breakdown(profile, fund, DateOnly.FromDateTime(DateTime.Today),
-            FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book);
+            FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements);
         var caption = Text(L.T("Account value"), 15, Brass, true);
         var refresh = RefreshButton("portfolio-refresh", () => RefreshPortfolio(fund.Id, render), true);
         refresh.IsEnabled = !refreshing && positions.Any(IsLinked);
@@ -44,10 +44,17 @@ internal sealed class InvestmentViews
                          Stack(Text(L.T("Investments"), 13, Brass), Text(L.Money(invested), 18, Colors.White, true))));
         var status = positions.Length > 0 && !positions.Any(IsLinked) ? L.T("These holdings use manual prices.") : refreshStatus;
         if (status.Length > 0 || refreshing) balance.Add(Text(refreshing ? L.T("Refreshing prices…") : status, 13, Colors.White));
+        var openStatement = new TapGestureRecognizer();
+        openStatement.Tapped += async (_, _) => await AccountStatementView.Open(owner, fund.Id);
+        total.GestureRecognizers.Add(openStatement);
         body.Add(BalanceCard(balance));
+        body.Add(Button(L.T("Cash activity"), () => AccountStatementView.Open(owner, fund.Id)));
+        GettingStartedPage.OfferTopic(body, "guide-investment-account");
         var add = Button(L.T("Add holding"), () => Edit(owner, fund.Id, null, render)); add.AutomationId = "add-holding";
         add.ImageSource = AppIcons.Source(AppIcons.Add, Green, 16);
         body.Add(Heading(Text(L.T("Holdings"), 22, Ink, true), add));
+        foreach (var sale in profile.HoldingSales.Where(s => s.AccountId == fund.Id).OrderByDescending(s => s.Date).Take(10))
+            body.Add(Text(L.F($"Sold {sale.Units:G29} · {sale.Name} · {L.Date(sale.Date)} · {L.Money(sale.Gross - sale.Fees)}"), 14, Muted));
         if (positions.Length == 0) body.Add(Text(L.T("No holdings yet."), 15, Muted));
         foreach (var group in positions.GroupBy(h => h.Kind).OrderBy(g => KindName(g.Key)))
         {
@@ -209,13 +216,13 @@ internal sealed class InvestmentViews
             try
             {
                 var fetched = await Provider.SavedListing(h, legacyKey, updateValue || history is null || h.AsOf > history.Valuation.Date);
-                var price = updateValue ? await (fetched.QuoteId is null ? new MarketPrices(Client, legacyKey!) : Provider).InLedgerCurrency(fetched, currency) : 0;
+                var quote = updateValue ? await (fetched.QuoteId is null ? new MarketPrices(Client, legacyKey!) : Provider).ConvertQuote(fetched, currency) : null;
                 if (user != AccountData.UserId || !store.Profile.Holdings.Contains(h) || currency != L.Currency) return;
                 history = Merge(history, fetched); Cache(id, history);
-                if (updateValue)
+                if (quote != null)
                 {
-                    var count = store.ApplyMarketValues([(h, price, fetched.Valuation.Date)],
-                        fetched.QuoteId is { } listing ? new Dictionary<Guid, string> { [id] = listing } : null);
+                    var count = store.ApplyMarketValues([(h, quote.Price * quote.LedgerRate, fetched.Valuation.Date)],
+                        fetched.QuoteId is { } listing ? new Dictionary<Guid, string> { [id] = listing } : null, quotes: new Dictionary<Guid, NativeQuote> { [id] = quote });
                     status = count > 0 ? L.F($"Checked at {DateTime.Now.ToString("t", L.NumberCulture)}") : L.T("A newer valuation is already saved.");
                 }
                 if (history.Points.Length < 2) status = L.T("Only the latest price is available. Refresh to try again.");
@@ -261,6 +268,25 @@ internal sealed class InvestmentViews
             var position = Card(Text(L.T("Your position"), 15, Muted, true), Text(L.Money(h.Units * h.UnitValue), 26, Green, true),
                 Text(Quantity(h) + " · " + L.Date(h.AsOf), 14, Muted));
             body.Add(position);
+            if (h.NativePrice is {} native && native.Currency != L.Currency)
+                body.Add(Text(L.F($"{native.Currency} {native.Price:G8} per unit · FX {native.LedgerRate:G8} on {L.Date(native.RateDate)}"), 14, Muted));
+            body.Add(Button(L.T("Record sale"), async () => {
+                var form = new FinanceFormPage(L.T("Record sale"));
+                var units = Entry("", money: true); var gross = Entry("0.00", money: true); var fees = Entry("0.00", "0", true);
+                var day = new DatePicker { Date = DateTime.Today, MaximumDate = DateTime.Today, Format = L.Current.DateFormat };
+                form.Form.Add(Text(h.Name, 18, bold: true));
+                form.Form.Add(Field(L.T("Units sold"), units));
+                form.Form.Add(Field(L.F($"Total proceeds before fees ({L.Currency})"), gross));
+                form.Form.Add(Field(L.F($"Fees ({L.Currency})"), fees)); form.Form.Add(Field(L.T("Date"), day));
+                form.Finish(async () => {
+                    if (user != AccountData.UserId || !decimal.TryParse(units.Text?.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint,
+                        System.Globalization.CultureInfo.InvariantCulture, out var quantity)) throw new ArgumentException(L.T("Check the units sold."));
+                    store.SellHolding(h, quantity, ReadMoney(gross, "proceeds", false), ReadMoney(fees, "fees", true), DateOnly.FromDateTime(day.Date ?? DateTime.Today));
+                    await form.Navigation.PopModalAsync();
+                    if (quantity == h.Units) await page.Navigation.PopModalAsync(); else Render();
+                });
+                await page.Navigation.PushModalAsync(new NavigationPage(form));
+            }));
             body.Add(Actions(Button(L.T("Edit holding"), () => Edit(page, h.AccountId, h, Render)), Button(L.T("Remove holding"), async () => {
                 if (!await page.DisplayAlertAsync(L.T("Remove holding"), h.Name, L.T("Remove"), L.T("Cancel")) || user != AccountData.UserId) return;
                 store.RemoveHolding(id); File.Delete(CacheFile(id)); await page.Navigation.PopModalAsync();

@@ -430,15 +430,21 @@ internal sealed class MarketPrices(HttpClient http, string apiKey = "")
 
     public async Task<decimal> InLedgerCurrency(PriceHistory history, string currency, CancellationToken cancellationToken = default)
     {
+        var quote = await ConvertQuote(history, currency, cancellationToken);
+        return quote.Price * quote.LedgerRate;
+    }
+
+    internal async Task<NativeQuote> ConvertQuote(PriceHistory history, string currency, CancellationToken cancellationToken = default)
+    {
         var last = history.Valuation;
         var (major, scale) = history.Currency switch {
             "GBp" or "GBX" => ("GBP", .01m), "ZAc" => ("ZAR", .01m), "ILA" => ("ILS", .01m), _ => (history.Currency, 1m) };
         var price = last.Price * scale;
-        if (major.Equals(currency,StringComparison.OrdinalIgnoreCase)) return price;
+        if (major.Equals(currency,StringComparison.OrdinalIgnoreCase)) return new(major, price, last.Date, 1, last.Date);
         var rates = history.QuoteId is null ? await History(major + "/" + currency, "") : await History(major + currency + ".FX", cancellationToken);
         var rate = rates.Points.LastOrDefault(p => p.Date <= last.Date && last.Date.DayNumber - p.Date.DayNumber <= 7);
         if (!rates.Currency.Equals(currency,StringComparison.OrdinalIgnoreCase) || rate is null || rate.Price <= 0)
             throw new InvalidDataException(L.T("No matching exchange rate. Your saved valuation was kept."));
-        return price * rate.Price;
+        return new(major, price, last.Date, rate.Price, rate.Date);
     }
 }

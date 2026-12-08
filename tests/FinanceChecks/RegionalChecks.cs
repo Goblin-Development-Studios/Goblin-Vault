@@ -46,10 +46,14 @@ internal static class RegionalChecks
             var legacy = JsonSerializer.Deserialize<FinanceProfile>("{\"DisplayName\":\"Legacy\"}")!;
             check(legacy.Region == new RegionalPreferences(), "existing profiles without preferences retain default CHF and migrate safely");
             var store = new FinanceProfileStore(Path.Combine(path, "profile.json"), new() { Categories = [new() { Name = "Income" }] });
+            store.SaveRegion(mixed);
             store.SaveItem(null, RecurringItemKind.Income, new(2026, 1, 1), "Income", 1000);
             store.SaveItem(store.Profile.Items.Single().Id, RecurringItemKind.Income, new(2026, 10, 1), "Income", 1200);
             var before = JsonSerializer.Serialize(store.Profile.Items);
-            store.SaveRegion(mixed);
+            var blocked = false;
+            try { store.SaveRegion(mixed with { Currency = mixed.Currency == "CHF" ? "EUR" : "CHF" }); }
+            catch (InvalidOperationException) { blocked = true; }
+            check(blocked, "a populated ledger cannot relabel historical money");
             check(before == JsonSerializer.Serialize(store.Profile.Items) && store.ForMonth(new(2026, 9, 1)).Income == 1000, "currency preference never converts amounts or rewrites history");
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("it-IT");
             var reloaded = new FinanceProfileStore(Path.Combine(path, "profile.json"), new());

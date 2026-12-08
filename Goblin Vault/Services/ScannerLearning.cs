@@ -6,9 +6,13 @@ using System.Text.Json.Nodes;
 
 namespace Goblin_Vault.Services;
 
-internal sealed class ScannerLearning
+internal sealed partial class ScannerLearning
 {
-    private sealed record LocalState(bool Enabled, List<ScanFeedback> Pending, Dictionary<long,Dictionary<string,int>> Reports, DateTimeOffset Checked);
+    private sealed record LocalState(bool Enabled, List<ScanFeedback> Pending, Dictionary<long,Dictionary<string,int>> Reports, DateTimeOffset Checked)
+    {
+        public List<QualityEvent> QualityQueue { get; init; } = [];
+        public Dictionary<string, Dictionary<string,int>> QualityReports { get; init; } = [];
+    }
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(12) };
     internal static ScannerLearning Current => AccountData.Get(() => {
         var folder = AccountData.DirectoryPath;
@@ -101,7 +105,7 @@ internal sealed class ScannerLearning
             // Clear any old queue before enabling again, even after an interrupted opt-out.
             if (value && File.Exists(file)) Save(state with { Pending = [] });
             WriteChoice(value);
-            state = state with { Enabled = value, Pending = [] };
+            state = state with { Enabled = value, Pending = [], QualityQueue = [] };
             if (!value) Save(state);
         }
     }
@@ -121,7 +125,7 @@ internal sealed class ScannerLearning
     private string Url(long week, string path, string jwt) => endpoint + "/" + WeekPath(week) + path + ".json?auth=" + Uri.EscapeDataString(jwt);
     private static JsonObject Increment() => new() { [".sv"] = new JsonObject { ["increment"] = 1 } };
 
-    internal async Task SyncAsync(bool refreshReport = false)
+    internal async Task SyncAsync(bool refreshReport = false, string? qualityVersion = null)
     {
         if (!SameAccount) return;
         if (refreshReport) await gate.WaitAsync();
@@ -132,7 +136,7 @@ internal sealed class ScannerLearning
             bool fetch;
             lock (stateLock) {
                 fetch = refreshReport || now - state.Checked >= TimeSpan.FromHours(6) || state.Checked > now;
-                if ((!fetch && state.Pending.Count == 0) || !refreshReport && now < retry) return;
+                if ((!fetch && state.Pending.Count == 0 && state.QualityQueue.Count == 0) || !refreshReport && now < retry) return;
             }
             var jwt = await token();
             if (string.IsNullOrEmpty(jwt) || !SameAccount) return;
@@ -169,6 +173,8 @@ internal sealed class ScannerLearning
                 if (!SameAccount) return;
                 lock (stateLock) Save(state with { Pending = state.Pending.Where(p => p.Id != review.Id).ToList() });
             }
+            if (SameAccount && (qualityVersion != null || HasQualityEvents))
+                await SyncQualityAsync(jwt, week, qualityVersion);
             if ((!fetch && updatedWeeks.Count == 0) || !SameAccount) return;
             var reports = Reports.Where(p => p.Key <= week && p.Key > week - SharedScannerModel.Weeks * SharedScannerModel.WeekMs).ToDictionary();
             for (var n=0; n<SharedScannerModel.Weeks; n++)

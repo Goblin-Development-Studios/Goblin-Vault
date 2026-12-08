@@ -29,6 +29,7 @@ public sealed record SpendingPreferences
     public decimal OptionalBudgetChf { get; init; }
 }
 
+public sealed record PastSpendingCycle(DateOnly Until, SpendingCycleSettings Settings);
 public sealed record SpendingCycleSettings(int StartDay = 1, Guid? SalaryId = null);
 public sealed record SavedShop(string Id, string Name);
 public enum MoneyInKind { Repayment, Gift, Other }
@@ -51,6 +52,9 @@ public sealed record FinanceProfile
     public bool SeenGettingStarted { get; init; }
     public string DisplayName { get; init; } = "";
     public SpendingCycleSettings SpendingCycle { get; init; } = new();
+    public List<PastSpendingCycle> PastCycles { get; init; } = [];
+    public SpendingCycleSettings CycleOn(DateOnly date) =>
+        PastCycles.Where(x => x.Until >= date).MinBy(x => x.Until)?.Settings ?? SpendingCycle;
     public List<SavedShop> Shops { get; init; } = [];
     public string MigrationNote { get; init; } = "";
     public List<RecurringItem> Items { get; init; } = [];
@@ -66,6 +70,7 @@ public sealed record FinanceProfile
     public List<FundAccount> FundAccounts { get; init; } = [];
     public List<PhysicalAsset> PhysicalAssets { get; init; } = [];
     public List<PeriodBudget> Budgets { get; init; } = [];
+    public List<HoldingSale> HoldingSales { get; init; } = [];
     public List<HoldingMark> HoldingMarks { get; init; } = [];
     public List<InvestmentHolding> Holdings { get; init; } = [];
     public List<FundTransfer> FundTransfers { get; init; } = [];

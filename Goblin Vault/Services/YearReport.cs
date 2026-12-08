@@ -23,15 +23,17 @@ public sealed record WorksheetMonth(decimal Income, decimal Everyday, decimal Co
     public decimal TotalAllocated => Everyday + Commitments;
     public decimal Remaining => Income - TotalAllocated;
 
-    // The workbook's comparison column divides the change by the current month's value.
+    public decimal PendingIncome { get; init; }
+    public decimal ConfirmedRemaining => Remaining - PendingIncome;
+
     public static decimal? ComparisonRate(decimal current, decimal previous) =>
-        current > 0 && previous > 0 ? (current - previous) / current : null;
+        previous > 0 ? (current - previous) / previous : null;
 }
 
 public static class YearReport
 {
     public static IReadOnlyDictionary<DateOnly, WorksheetMonth> MonthEnds(FinanceProfileStore store, PaymentBook book,
-        IEnumerable<Transaction> transactions, int year)
+        IEnumerable<Transaction> transactions, int year, IEnumerable<SavingsGoalMovement>? movements = null)
     {
         var january = new DateOnly(year, 1, 1);
         var start = january.AddMonths(-1);
@@ -45,6 +47,7 @@ public static class YearReport
         var paidIds = book.History.Select(h => h.Id).ToHashSet();
         var transfersByPeriod = ledger.Transfers(start, end.AddMonths(-1));
         var setAsides = book.Plans.SelectMany(p => p.SetAsides).Where(s => FundBalances.IsSpending(store.Profile, s.From)).ToLookup(s => ledger.MonthForDate(s.Date), s => s.Amount);
+        var goals = GoalSetAsides(store, ledger, movements);
         var results = new Dictionary<DateOnly, WorksheetMonth>();
         for (var month = start; month < end; month = month.AddMonths(1))
         {
@@ -52,17 +55,24 @@ public static class YearReport
             var amounts = store.ForMonth(month);
             var bills = payments[month].Sum(b => b.Unfunded) + entries.Where(t => t.IsPlannedPayment && !paidIds.Contains(t.Id)).Sum(t => t.AmountChf);
             var transfers = transfersByPeriod[month].Sum();
-            var commitments = costs[month].Sum(i => i.Entry.Amount) + bills + amounts.GoalSaving + transfers + setAsides[month].Sum();
-            if (bills != 0 || transfers != 0 || setAsides[month].Any() || amounts.GoalSaving != 0 || entries.Any()
+            var saving = Math.Max(amounts.GoalSaving, goals[month].Sum());
+            var commitments = costs[month].Sum(i => i.Entry.Amount) + bills + saving + transfers + setAsides[month].Sum();
+            if (bills != 0 || transfers != 0 || setAsides[month].Any() || saving != 0 || entries.Any()
                 || income[month].Any() || moneyIn[month].Any() || costs[month].Any()
                 || payments[month].Any())
                 results[month] = new(income[month].Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[month].Sum(p => p.Amount),
-                    entries.Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf), commitments);
+                    entries.Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf), commitments) {
+                        PendingIncome = income[month].Where(i => i.Deposit == null).Sum(i => i.Entry.Amount) };
         }
         return results;
     }
 
-    public static IReadOnlyList<YearReportRow> Build(FinanceProfileStore store, PaymentBook book, IEnumerable<Transaction> transactions, int year)
+    private static ILookup<DateOnly, decimal> GoalSetAsides(FinanceProfileStore store, ExpensePeriodLedger ledger,
+        IEnumerable<SavingsGoalMovement>? movements) => (movements ?? []).Where(m => m.TransactionId == null &&
+        FundBalances.IsSpending(store.Profile, m.FromAccount)).ToLookup(m => ledger.MonthForDate(m.Date), m => m.AmountChf);
+
+    public static IReadOnlyList<YearReportRow> Build(FinanceProfileStore store, PaymentBook book, IEnumerable<Transaction> transactions, int year,
+        IEnumerable<SavingsGoalMovement>? movements = null)
     {
         var months = Enumerable.Range(1, 12).Select(m => new DateOnly(year, m, 1)).ToArray();
         var ledger = new ExpensePeriodLedger(store.Profile);
@@ -163,8 +173,10 @@ public static class YearReport
             - logged[m].Where(t => FundBalances.UsesPeriodMoney(store.Profile, t.AccountId)).Sum(t => t.AmountChf)
             + bookedReserves[m].Sum() - setAsides[m].Sum();
         Add("Income − fixed costs − logged expenses", m => PeriodPosition(m), true);
-        if (months.Any(m => store.ForMonth(m).GoalSaving > 0 || transfers[m].Sum() != 0) || savings.Any(s => !s.IsTarget))
-            Add("After saving set-asides", m => PeriodPosition(m) - store.ForMonth(m).GoalSaving - transfers[m].Sum(), true);
+        var goalAmounts = GoalSetAsides(store, new ExpensePeriodLedger(store.Profile), movements);
+        decimal Saved(DateOnly m) => Math.Max(store.ForMonth(m).GoalSaving, goalAmounts[m].Sum());
+        if (months.Any(m => Saved(m) > 0 || transfers[m].Sum() != 0) || savings.Any(s => !s.IsTarget))
+            Add("After saving set-asides", m => PeriodPosition(m) - Saved(m) - transfers[m].Sum(), true);
         if (months.Any(m => store.ForMonth(m).GoalSaving > 0 || store.ForMonth(m).OptionalBudget > 0))
         {
             Section("OPTIONAL PLANS");

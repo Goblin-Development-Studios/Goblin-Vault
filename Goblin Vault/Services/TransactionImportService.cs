@@ -363,6 +363,53 @@ public sealed class TransactionImportService : ITransactionImportService
         return false;
     }
 
+    // Reconciliation reads signed bank postings without creating expenses or altering the vault.
+    public static async Task<(List<BankEntry> Entries, int Skipped)> ReadStatement(Stream stream, ImportSourcePreset preset)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, true, leaveOpen: true);
+        var first = await reader.ReadLineAsync() ?? throw new InvalidDataException(L.T("The file is empty."));
+        var delimiter = preset.Delimiter ?? DetectDelimiter(first);
+        var header = ParseCsvLine(first, delimiter);
+        var map = ColumnMap.FromHeader(header, preset);
+        var currencyColumn = Array.FindIndex(header.ToArray(), c =>
+            new[] { "currency", "währung", "waehrung", "valuta", "devise" }.Contains(c.Trim(), StringComparer.OrdinalIgnoreCase));
+        if (!map.HasRequiredColumns) throw new InvalidDataException(L.T("Choose a statement with date, description and amount columns."));
+        var entries = new List<BankEntry>();
+        var skipped = 0;
+        while (await reader.ReadLineAsync() is string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var row = ParseCsvLine(line, delimiter);
+            var debit = Get(row, map.DebitIndex);
+            var credit = Get(row, map.CreditIndex);
+            var amount = Get(row, map.AmountIndex);
+            var currency = Get(row, currencyColumn);
+            if (!string.IsNullOrWhiteSpace(currency) && !currency.Equals(L.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                skipped++;
+                continue;
+            }
+            if (!TryParseDate(Get(row, map.DateIndex), out var day)) { skipped++; continue; }
+            decimal signed;
+            if (!string.IsNullOrWhiteSpace(amount))
+            {
+                if (!TryParseAmount(amount, out signed, preserveSign: true)) { skipped++; continue; }
+            }
+            else
+            {
+                decimal outgoing = 0, incoming = 0;
+                if (string.IsNullOrWhiteSpace(debit) && string.IsNullOrWhiteSpace(credit) ||
+                    !string.IsNullOrWhiteSpace(debit) && !TryParseAmount(debit, out outgoing) ||
+                    !string.IsNullOrWhiteSpace(credit) && !TryParseAmount(credit, out incoming) ||
+                    outgoing != 0 && incoming != 0) { skipped++; continue; }
+                signed = incoming - outgoing;
+            }
+            var description = Get(row, map.DescriptionIndex);
+            entries.Add(new(day, string.IsNullOrWhiteSpace(description) ? Get(row, map.MerchantIndex) : description, signed));
+        }
+        return (entries, skipped);
+    }
+
     private static bool TryParseAmount(
         IReadOnlyList<string> row,
         ColumnMap map,
@@ -385,10 +432,11 @@ public sealed class TransactionImportService : ITransactionImportService
         return TryParseAmount(amountText, out amount);
     }
 
-    private static bool TryParseAmount(string value, out decimal amount)
+    private static bool TryParseAmount(string value, out decimal amount, bool preserveSign = false)
     {
         var normalized = CleanText(value)
-            .Replace("CHF", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace(preserveSign ? L.Currency : "CHF", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("’", string.Empty)
             .Replace("'", string.Empty)
             .Replace(" ", string.Empty);
 
@@ -415,7 +463,7 @@ public sealed class TransactionImportService : ITransactionImportService
                 CultureInfo.InvariantCulture,
                 out amount))
         {
-            amount = Math.Abs(isNegative ? -amount : amount);
+            amount = preserveSign && isNegative ? -Math.Abs(amount) : Math.Abs(amount);
             return true;
         }
 

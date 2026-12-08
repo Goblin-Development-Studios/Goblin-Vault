@@ -64,10 +64,10 @@ internal static class HistoricalPlanChecks
             check(next[december].Remaining == 800 && next[january].Everyday == 50 && next[january].Commitments == 510
                 && next[january].TotalAllocated == 560 && next[january].Remaining == 640,
                 "January compares with December and deducts the unfunded bill, monthly bill, rent and set-asides once, excluding bank capital and budget limits");
-            check(decimal.Round(WorksheetMonth.ComparisonRate(70.82m, 2.95m)!.Value, 6) == 0.958345m
-                && decimal.Round(WorksheetMonth.ComparisonRate(70.57m, 70.82m)!.Value, 6) == -0.003543m
-                && WorksheetMonth.ComparisonRate(50, 50) == 0 && WorksheetMonth.ComparisonRate(0, 50) == null
-                && WorksheetMonth.ComparisonRate(70, -10) == null, "worksheet reproduces the Excel comparisons and handles flat, zero and negative amounts");
+            check(WorksheetMonth.ComparisonRate(200m, 100m) == 1m
+                && WorksheetMonth.ComparisonRate(75m, 100m) == -0.25m
+                && WorksheetMonth.ComparisonRate(50, 50) == 0 && WorksheetMonth.ComparisonRate(0, 50) == -1
+                && WorksheetMonth.ComparisonRate(70, -10) == null, "worksheet compares with the previous month and handles flat, zero and negative amounts");
         }
         finally { Directory.Delete(root, true); }
     }

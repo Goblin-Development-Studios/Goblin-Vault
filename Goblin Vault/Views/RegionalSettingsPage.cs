@@ -17,6 +17,9 @@ public sealed class RegionalSettingsPage : FinancePage
         Picker Select(string[] labels, int index) => new() { ItemsSource = labels, SelectedIndex = index, TextColor = Ink, MinimumHeightRequest = 48 };
         var language = Select(["English", "Deutsch", "Italiano"], Array.IndexOf(L.Languages, current.Language));
         var currency = Select(L.Currencies, Array.IndexOf(L.Currencies, current.Currency));
+        bool Locked() => PersonalFinances.Instance.HasFinancialRecords || FinanceWorkspaceService.Instance.Transactions.Count > 0 ||
+            PaymentPlanService.Instance.Book.Plans.Count + PaymentPlanService.Instance.Book.History.Count + RecurringExpenseStore.Current.Plans.Count > 0 || SavingsGoalService.Instance.Goals.Count > 0;
+        currency.IsEnabled = !Locked();
         var numbers = Select(L.NumberCultures.Select(c => $"{1234.56m.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo(c))} ({c})").ToArray(), Array.IndexOf(L.NumberCultures, current.NumberCulture));
         var dates = Select(L.DateFormats, Array.IndexOf(L.DateFormats, current.DateFormat));
         RegionalPreferences Selection() => new() { Language = L.Languages[language.SelectedIndex], Currency = L.Currencies[currency.SelectedIndex],
@@ -25,13 +28,12 @@ public sealed class RegionalSettingsPage : FinancePage
         void Preview() { var selected = Selection(); preview.Text = $"{L.Money(1234.56m, selected)} · {L.Date(new(2026, 10, 13), selected)}"; }
         language.SelectedIndexChanged += (_, _) => Preview(); currency.SelectedIndexChanged += (_, _) => Preview();
         numbers.SelectedIndexChanged += (_, _) => Preview(); dates.SelectedIndexChanged += (_, _) => Preview(); Preview();
-        body.Add(Card(Field(L.T("App language"), language), Field(L.T("Ledger currency (ISO code)"), currency, L.T("Currency applies to all amounts in this ledger. Changing it does not convert existing amounts or fetch exchange rates.")),
+        body.Add(Card(Field(L.T("App language"), language), Field(L.T("Ledger currency (ISO code)"), currency, L.T("Choose the base currency before recording money. Market quotes retain their trading currency.")),
             Field(L.T("Number format"), numbers), Field(L.T("Date format"), dates)));
         body.Add(Card(Text(L.T("Preview"), 18, bold: true), preview));
         body.Add(Button(L.T("Save preferences"), async () => {
             var selected = Selection();
-            if (selected.Currency != current.Currency && !await DisplayAlertAsync(L.T("Change ledger currency?"),
-                L.F($"Existing amounts will keep their numbers and use {selected.Currency} instead of {current.Currency}. No currency conversion will occur."), L.T("Change currency"), L.T("Cancel"))) return;
+            if (selected.Currency != current.Currency && Locked()) throw new InvalidOperationException(L.T("This ledger already contains amounts in its base currency."));
             PersonalFinances.Instance.SaveRegion(selected);
             L.Apply(selected);
             await FinanceProfileSync.Instance.RefreshAsync();

@@ -46,6 +46,14 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
     private string initialShop = "";
     private DateOnly initialDate;
     private bool shareReview;
+    private string scanVersion = "";
+    internal static string QualityVersion => AppInfo.Current.VersionString.Replace('.', '-') + "_m" +
+        (ReceiptLineParser.Models?.Current ?? ReceiptLineModel.Bundled).Revision + "_p" + ScannerLearning.Current.Active;
+    internal void AbandonScan()
+    {
+        if (scanBaseline != null && shareReview) ScannerLearning.Current.RecordQuality(scanVersion, ["abandoned"]);
+        scanBaseline = null;
+    }
     public bool TotalOnly => _mode.SelectedIndex == 2;
     public event Action? ModeChanged;
     public decimal Rounding => !_hasRounding ? 0 : L.TryMoney(_rounding.Text, out var amount) ? amount
@@ -91,7 +99,8 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
         _applyingScan = true;
         try
         {
-            _rows.Clear(); shown.Clear(); scanBaseline = suggestion;
+            AbandonScan(); _rows.Clear(); shown.Clear(); scanBaseline = suggestion;
+            scanVersion = QualityVersion;
             initialShop = _shop.Text?.Trim() ?? ""; initialDate = shownDate;
             var learning = ScannerLearning.Current;
             shareReview = learning.Enabled;
@@ -124,6 +133,7 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
     {
         var scan = scanBaseline;
         scanBaseline = null;
+        if (scan != null && shareReview && TotalOnly) ScannerLearning.Current.RecordQuality(scanVersion, ["totalOnly"]);
         if (scan != null && shareReview && !TotalOnly && ScannerLearning.Current.Enabled)
         {
             var kept = (_mode.SelectedIndex == 0 ? _rows.Take(1) : _rows).ToList();
@@ -132,6 +142,17 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
                 s.Personal, kept.IndexOf(s.Row), summary != null && s.Row.SourceText == summary.SourceText)).ToArray();
             var headerChanged = !string.Equals(initialShop, shop.Trim(), StringComparison.OrdinalIgnoreCase) ||
                 initialDate != date || scan.AmountChf != total || scan.RoundingChf != Rounding;
+            var fields = new List<string>();
+            if (!string.Equals(initialShop, shop.Trim(), StringComparison.OrdinalIgnoreCase)) fields.Add("shop");
+            if (initialDate != date) fields.Add("date");
+            if (scan.AmountChf != total) fields.Add("total");
+            if (scan.RoundingChf != Rounding) fields.Add("rounding");
+            if (originals.Length != finalItems.Count || originals.Any(o => o.FinalIndex < 0 || o.FinalIndex >= finalItems.Count)) fields.Add("items");
+            if (originals.Any(o => o.FinalIndex >= 0 && o.FinalIndex < finalItems.Count && finalItems[o.FinalIndex].ProductName != o.Displayed)) fields.Add("name");
+            if (originals.Any(o => o.FinalIndex >= 0 && o.FinalIndex < finalItems.Count && finalItems[o.FinalIndex].AmountChf != o.Price)) fields.Add("price");
+            if (fields.Count == 0) fields.Add("unchanged");
+            fields.Add("saved");
+            ScannerLearning.Current.RecordQuality(scanVersion, fields.ToArray());
             ScannerLearning.Current.Record(SharedScannerModel.Review(originals, finalItems, headerChanged, summary, total, Rounding, DateTimeOffset.UtcNow));
         }
         RememberNames(shop);

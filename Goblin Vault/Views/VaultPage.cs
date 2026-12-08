@@ -12,7 +12,9 @@ public class VaultPage : ContentPage
     private readonly Button _settings;
     private readonly Image _brand;
 
-    public VaultPage()
+    public VaultPage() : this(true) { }
+
+    protected VaultPage(bool showSettings)
     {
         Shell.SetNavBarIsVisible(this, false);
         NavigationPage.SetHasNavigationBar(this, false);
@@ -43,7 +45,7 @@ public class VaultPage : ContentPage
         title.VerticalOptions = LayoutOptions.Center;
         SemanticProperties.SetHeadingLevel(title, SemanticHeadingLevel.Level1);
         _settings = HeaderButton(AppIcons.Settings, "Settings", "settings-menu");
-        _settings.IsVisible = this is not (SettingsDirectoryPage or GettingStartedPage);
+        _settings.IsVisible = showSettings && this is not (SettingsDirectoryPage or GettingStartedPage);
         _settings.Clicked += async (_, _) => {
             _settings.IsEnabled = false;
             try { await SettingsDirectoryPage.Open(this); }

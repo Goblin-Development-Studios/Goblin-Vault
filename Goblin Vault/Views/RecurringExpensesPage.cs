@@ -29,6 +29,7 @@ internal sealed class RecurringExpensesPage : VaultPage
         var addRecurring = Button(L.T("Add recurring expense"), () => ExpenseEditor.Open(this, Render, scheduleOnly: true), true);
         addRecurring.AutomationId = "add-recurring-expense";
         body.Add(addRecurring);
+        GettingStartedPage.OfferTopic(body, "add-recurring-expense");
         if (_store.Plans.Count == 0) body.Add(Text(L.T("Choose Repeat on an expense to plan your next purchase."), 15, Muted));
         foreach (var (plan, next) in _store.Plans.Select(p => (Plan: p, Due: p.Next(logged))).OrderBy(p => p.Due).ThenBy(p => p.Plan.Merchant))
         {

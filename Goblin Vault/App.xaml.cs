@@ -92,10 +92,14 @@ public partial class App : Application
         var uid = AccountData.UserId;
         ReceiptLineParser.SharedTotal = () => AccountData.UserId == uid && (learning.Active & (1 << SharedScannerModel.TotalPattern)) != 0;
         _ = learning.SyncAsync();
-        window.Page = new AppShell();
-        var shell = (AppShell)window.Page;
+        // An imported statement can satisfy setup without asking for its balance again.
+        if (synced && AccountData.Generation is null) await OfferLegacyImport(window.Page!);
+        if (AccountSync.Current != sync || !auth.IsSignedIn) return;
+        if (sync.ReopenAfterReset) { await OpenAccountAsync(window); return; }
+        AccountWorkspace.Open(window, PersonalFinances.Instance, () => SignOutAsync(window),
+            synced ? null : () => OpenAccountAsync(window));
         sync.Changed += async (_, _) => {
-            if (AccountSync.Current != sync || window.Page != shell) return;
+            if (AccountSync.Current != sync || window.Page is not (AppShell or MainBankAccountPage)) return;
             if (!auth.IsSignedIn) await SignOutAsync(window);
             else if (sync.ReopenAfterReset)
             {
@@ -104,19 +108,6 @@ public partial class App : Application
             }
         };
         sync.Start(Dispatcher);
-        if (synced && AccountData.Generation is null) await OfferLegacyImport(shell);
-        if (synced && window.Page == shell && GettingStartedPage.ShouldOffer())
-        {
-            if (!shell.IsLoaded)
-            {
-                var loaded = new TaskCompletionSource();
-                void OnLoaded(object? sender, EventArgs e) => loaded.TrySetResult();
-                shell.Loaded += OnLoaded;
-                try { await loaded.Task; }
-                finally { shell.Loaded -= OnLoaded; }
-            }
-            if (window.Page == shell) await GettingStartedPage.OfferIfNew(shell);
-        }
     }
     public async Task SignOutAsync(Window window)
     {

@@ -19,6 +19,8 @@ public sealed class PaymentsPage : FinancePage
         Prepare(this, L.T("Payments"));
         var today = DateOnly.FromDateTime(DateTime.Today);
         var body = Body();
+        body.Add(Actions(Button(L.T("Savings goals"), () => ((AppShell)Shell.Current).OpenSectionAsync("savings")),
+            Button(L.T("Recurring expenses"), () => Navigation.PushModalAsync(new NavigationPage(new RecurringExpensesPage())))));
         AddInfoHeading(body, L.T("Upcoming payments"), L.T("Set money aside for dated payments such as taxes or annual insurance."));
         body.Add(Button(L.T("Monthly fixed costs"), () => ((AppShell)Shell.Current).OpenSettingsAsync("fixed-cost-settings")));
         var addPayment = Button(L.T("+ Add payment"), () => Edit(null), true);
@@ -162,6 +164,15 @@ public sealed class PaymentsPage : FinancePage
             var newDue = monthOnly ? dueMonth.Value : DateOnly.FromDateTime(due.Date ?? DateTime.Today);
             var pattern = custom.IsVisible ? custom.Read() : null;
             var repeat = pattern is null ? intervals[frequency.SelectedIndex] : 0;
+            if (repeat > 0 || pattern != null)
+            {
+                var other = MonthlyFixedCosts.ForMonth(PersonalFinances.Instance.Profile, newDue)
+                    .Where(r => r.Name.Equals(name.Text?.Trim(), StringComparison.CurrentCultureIgnoreCase))
+                    .Select(r => $"{r.Name} · {Money(r.Amount)} · {AccountName(r.AccountId)}").ToArray();
+                if (other.Length > 0 && !await form.DisplayAlertAsync(L.T("Possible overlapping charge"),
+                    string.Join("\n", other.Append($"{name.Text} · {Money(money)} · {L.Date(newDue)} · {AccountName(sourceAccount.Read())}")),
+                    L.T("Keep both"), L.T("Cancel"))) return;
+            }
             // Keep the original anchor if only the amount/name/balance changes.
             var keepAnchor = existing is not null && newDue == existing.NextDueDate && pattern == existing.Pattern && repeat == existing.RepeatMonths && monthOnly == existing.DueMonthOnly;
             _service.Save((existing ?? new PaymentPlan()) with { Name = name.Text?.Trim() ?? "", AmountChf = money, SavedChf = balance, AccountId = sourceAccount.Read(), Reserve = reserve.Read(),

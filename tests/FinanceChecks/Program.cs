@@ -43,6 +43,7 @@ try
     ScannerLearningChecks.Run(root, Check);
     ArchiveDepositChecks.Run(root, Check, Throws);
     CapitalChecks.Run(root, Check, Throws);
+    BalanceWorkflowChecks.Run(root, Check);
     IncomingPaymentChecks.Run(root, Check, Throws);
     AccountSpendingAndAssetChecks.Run(root, Check, Throws);
     SpendingPeriodChecks.Run(root, Check);

@@ -30,7 +30,8 @@ public interface ISavingsGoalService
         DateOnly date,
         decimal amountChf,
         string notes,
-        Guid? transactionId = null);
+        Guid? transactionId = null, bool reservedInAccount = false, Guid? fromAccount = null, Guid? toAccount = null);
+    void AssignAccounts(SavingsGoalMovement expected, Guid? from, Guid? to, bool reserve);
     bool DeleteMovement(Guid movementId);
     bool PushGoalsToCloud();
     bool PullGoalsFromCloud();

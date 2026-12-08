@@ -103,7 +103,19 @@ public sealed partial class OverviewPage
         {
             var info = new Grid { ColumnSpacing = 12, RowSpacing = 3, VerticalOptions = LayoutOptions.Center,
                 ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) } };
-            info.Add(Text(monthTitle ?? row.Name, 15, bold: true));
+            var title = Button(monthTitle ?? row.Name, async () => {
+                var form = new FinanceFormPage(row.Name);
+                form.Form.Add(Text(L.F($"{L.Month(row.Month)} · {L.Money(row.Amount)}"), 17, bold: true));
+                form.Form.Add(Text(row.Detail, 15));
+                form.Form.Add(PostedChargesView.Build(store.Profile, payments, row.Id, row.Name));
+                await Navigation.PushModalAsync(new NavigationPage(form));
+            });
+            title.HorizontalOptions = LayoutOptions.Start;
+            title.BorderWidth = 0;
+            title.BackgroundColor = Colors.Transparent;
+            title.Padding = new Thickness(0, 4);
+            SemanticProperties.SetHint(title, L.T("Posted charges"));
+            info.Add(title);
             info.Add(Text(L.Money(row.Amount), 15, bold: true), 1);
             var detail = Text(row.Detail, 12, Muted);
             detail.IsVisible = row.Detail != monthTitle;

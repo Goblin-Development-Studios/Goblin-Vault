@@ -18,6 +18,7 @@ internal static class CapitalPriceRefresh
         var metals = store.Profile.PhysicalAssets.Where(a => account == null && a.SpotPerGram > 0 && a.FineGrams > 0).ToArray();
         var prices = new MarketPrices(client, legacyKey ?? "");
         var holdings = new List<(InvestmentHolding Before, decimal Price, DateOnly Date)>();
+        var native = new Dictionary<Guid, NativeQuote>();
         var assets = new List<(PhysicalAsset Before, PhysicalAsset After)>();
         var histories = new List<(InvestmentHolding Holding, PriceHistory History)>();
 
@@ -33,9 +34,11 @@ internal static class CapitalPriceRefresh
                 var history = listing.Item1 is { } id
                     ? await prices.History(id, latest: true)
                     : await prices.SavedListing(holdingGroups[listing].First(), legacyKey, true);
-                var price = await prices.InLedgerCurrency(history, currency);
+                var quote = await prices.ConvertQuote(history, currency);
+                var price = quote.Price * quote.LedgerRate;
                 foreach (var holding in holdingGroups[listing])
                 {
+                    native[holding.Id] = quote;
                     holdings.Add((holding, price, history.Valuation.Date));
                     histories.Add((holding, history));
                 }
@@ -54,7 +57,7 @@ internal static class CapitalPriceRefresh
         var listings = histories.Where(h => h.History.QuoteId != null).ToDictionary(h => h.Holding.Id, h => h.History.QuoteId!);
         foreach (var (holding, history) in histories)
             if (store.Profile.Holdings.Contains(holding) && history.Valuation.Date >= holding.AsOf) saveHistory(holding, history);
-        int updated = store.ApplyMarketValues(holdings, listings, assets);
+        int updated = store.ApplyMarketValues(holdings, listings, assets, native);
         return (updated, linked.Length + metals.Length, positions.Length - linked.Length);
     }
 }

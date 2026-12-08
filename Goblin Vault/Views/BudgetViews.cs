@@ -122,6 +122,7 @@ internal static class BudgetViews
         var store = PersonalFinances.Instance;
         var user = AccountData.UserId;
         var page = new FinanceFormPage(L.T(existing is null ? "Add period budget" : "Edit budget"));
+        GettingStartedPage.OfferTopic(page.Form, "guide-everyday-account");
         var preset = existing ?? template;
         var name = Entry(L.T("Budget name"), preset?.Name);
         var limit = Entry("0.00", preset is null ? "" : Amount(preset.Limit), true);
