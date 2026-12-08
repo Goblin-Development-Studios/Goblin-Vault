@@ -1,0 +1,42 @@
+Shop	Receipt	Role	Text
+Coop	juice	Other	Coop
+Coop	juice	Other	Für mich und dich.
+Coop	juice	Other	Musterstadt
+Coop	juice	Other	Artikel Menge Preis Aktion Total
+Coop	juice	Product	Bio Apfelsaft  1  1.75  1.75 0
+Coop	juice	Total	TOTAL CHF  1.75
+Coop	juice	Other	Visa Debit  1.75
+Coop	juice	Other	Total-EFT CHF:  1.75
+Coop	juice	Other	GR MWST% TOTAL MWST
+Coop	juice	Other	0  2.60  1.75  0.04
+Denner	bananas	Other	Denner
+Denner	bananas	Other	M Bezeichnung  Betrag
+Denner	bananas	Product	B Frisches Sandwich Ei 150g  2.50
+Denner	bananas	Product	B Frucht Drink Mango 500ml  1.95
+Denner	bananas	Product	B Bio Birnen offen
+Denner	bananas	Detail	0.116 kg x 2.75 CHF/kg  0.32
+Denner	bananas	Rounding	A Rundung CHF 4.77  -0.02 *
+Denner	bananas	Total	Total CHF  4.75
+Denner	bananas	Other	Kreditkarten  4.75
+Denner	bananas	Other	B MWST 2.6%  4.77  0.12
+Denner	promo	Other	M Bezeichnung  Betrag
+Denner	promo	Product	B Grillgemuese Mix 200g  1.75 #
+Denner	promo	Discount	Rabatt 30% von 1.75  -0.53
+Denner	promo	Product	B Erbsen in Salzwasser 6x155g
+Denner	promo	Detail	2 x 6.45 CHF  12.90
+Denner	promo	Rounding	A Rundung CHF 14.12  -0.02 *
+Denner	promo	Total	Total CHF  14.10
+Denner	promo	Other	Kreditkarten  14.10
+Denner	promo	Other	Total MWST:  14.10  0.36
+kkiosk	drinks	Other	k kiosk
+kkiosk	drinks	Other	Valora Schweiz AG
+kkiosk	drinks	Other	CHF
+kkiosk	drinks	Product	LEMON SODA 25CL DOSE  3.35 B
+kkiosk	drinks	Detail	2 x 3.35 CHF
+kkiosk	drinks	Product	KALTTEE PFIRSICH 33CL  6.70 B
+kkiosk	drinks	Total	TOTAL [3]  CHF  10.05
+kkiosk	drinks	Other	VISA  CHF  10.05
+kkiosk	drinks	Other	*** Kundenbeleg ***
+kkiosk	drinks	Other	Total-EFT CHF:  10.05
+kkiosk	drinks	Other	Nettobetrag  CHF  9.80
+kkiosk	drinks	Other	B-MwSt 2.6%  0.25

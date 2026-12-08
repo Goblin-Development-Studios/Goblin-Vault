@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/firebase/firebase-tools/master/schema/firebase-config.json",
+  "database": { "rules": "firebase/database.rules.json" },
+  "hosting": {
+    "site": "goblin-vault-receipts",
+    "public": "firebase/receipt-model",
+    "headers": [{ "source": "/receipt-model-v1.json", "headers": [
+      { "key": "Cache-Control", "value": "public, max-age=3600" }
+    ] }]
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Goblin Vault",
+        "supportEmail": "goblindevelopmentstudios@gmail.com"
+      }
+    }
+  }
+}

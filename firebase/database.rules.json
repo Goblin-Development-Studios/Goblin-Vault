@@ -1,0 +1,339 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "scannerLearning": {
+      "v1": {
+        "weeks": {
+          "$week": {
+            ".validate": "auth !== null && auth.token.email_verified === true && newData.hasChildren(['week','last','private','stats']) && newData.child('week').val() + '' === $week && newData.child('week').val() <= now && newData.child('week').val() > now - 4838400000 && newData.child('week').val() % 604800000 === 345600000 && !data.child('private').child(auth.uid).child('seen').child(newData.child('last').val()).exists() && newData.child('private').child(auth.uid).child('seen').child(newData.child('last').val()).val() === true && ((!data.child('private').child(auth.uid).child('ballot/count').exists() && newData.child('private').child(auth.uid).child('ballot/count').val() === 1) || (data.child('private').child(auth.uid).child('ballot/count').isNumber() && newData.child('private').child(auth.uid).child('ballot/count').val() === data.child('private').child(auth.uid).child('ballot/count').val() + 1)) && ((!data.child('stats').child('reviewed').exists() && newData.child('stats').child('reviewed').val() === 1) || (data.child('stats').child('reviewed').isNumber() && newData.child('stats').child('reviewed').val() === data.child('stats').child('reviewed').val() + 1)) && ((!data.child('private').child(auth.uid).child('ballot/count').exists() && ((!data.child('stats').child('members').exists() && newData.child('stats').child('members').val() === 1) || (data.child('stats').child('members').isNumber() && newData.child('stats').child('members').val() === data.child('stats').child('members').val() + 1))) || (data.child('private').child(auth.uid).child('ballot/count').exists() && data.child('stats').child('members').val() === newData.child('stats').child('members').val()))",
+            "week": {
+              ".write": "auth !== null && newData.exists()",
+              ".validate": "newData.isNumber()"
+            },
+            "last": {
+              ".write": "auth !== null && newData.exists()",
+              ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/)"
+            },
+            "private": {
+              "$uid": {
+                ".read": "auth !== null && auth.uid === $uid",
+                "seen": {
+                  "$id": {
+                    ".write": "auth !== null && newData.exists() && $uid === auth.uid && !data.exists()",
+                    ".validate": "newData.val() === true && $id === newData.parent().parent().parent().parent().child('last').val()"
+                  }
+                },
+                "ballot": {
+                  "count": {
+                    ".write": "auth !== null && newData.exists() && $uid === auth.uid",
+                    ".validate": "newData.isNumber() && newData.val() <= 256"
+                  },
+                  "votes": {
+                    "$pattern": {
+                      ".write": "auth !== null && newData.exists() && $uid === auth.uid && !data.exists()",
+                      ".validate": "$pattern.matches(/^(unit|zero|letterO|letterL|total)$/) && (newData.val() === 1 || newData.val() === -1)"
+                    }
+                  }
+                }
+              }
+            },
+            "stats": {
+              ".read": "auth !== null && (!data.exists() || data.child('members').val() >= 3)",
+              "reviewed": {
+                ".write": "auth !== null && newData.exists()",
+                ".validate": "newData.isNumber()"
+              },
+              "members": {
+                ".write": "auth !== null && newData.exists()",
+                ".validate": "newData.isNumber()"
+              },
+              "edited": {
+                ".write": "auth !== null && newData.exists()",
+                ".validate": "((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1))"
+              },
+              "yes": {
+                "$pattern": {
+                  ".write": "auth !== null && newData.exists()",
+                  ".validate": "$pattern.matches(/^(unit|zero|letterO|letterL|total)$/) && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1)) && !data.parent().parent().parent().child('private').child(auth.uid).child('ballot/votes').child($pattern).exists() && newData.parent().parent().parent().child('private').child(auth.uid).child('ballot/votes').child($pattern).val() === 1"
+                }
+              },
+              "no": {
+                "$pattern": {
+                  ".write": "auth !== null && newData.exists()",
+                  ".validate": "$pattern.matches(/^(unit|zero|letterO|letterL|total)$/) && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1)) && !data.parent().parent().parent().child('private').child(auth.uid).child('ballot/votes').child($pattern).exists() && newData.parent().parent().parent().child('private').child(auth.uid).child('ballot/votes').child($pattern).val() === -1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "users": {
+      "$uid": {
+        "goblin-vault": {
+          ".read": "auth !== null && auth.uid === $uid",
+          ".write": "(auth !== null && auth.uid === $uid && !data.hasChild('v4') && !newData.hasChild('v4') && !newData.hasChild('v1') && ((!data.hasChild('v3') && !newData.hasChild('v3') && root.child('vaultCapabilities/v2').val() === true && newData.hasChild('v2')) || (!newData.hasChild('v2') && newData.hasChild('v3') && !data.hasChild('v3') && data.hasChild('v2') && (root.child('vaultCapabilities/recordSyncEnabled').val() === true || root.child('vaultCapabilities/recordSync').child($uid).val() === true) && newData.child('v3/head').val() === 1))) || (auth !== null && auth.uid === $uid && !data.hasChild('v4') && !newData.hasChild('v1') && !newData.hasChild('v2') && !newData.hasChild('v3') && root.child('vaultCapabilities/treeSyncEnabled').val() === true && newData.child('v4/_sync/state/head').val() === 1)",
+          ".validate": "!newData.hasChild('v2') || !newData.hasChild('v1')",
+          "v1": {
+            ".write": "auth !== null && auth.uid === $uid && !data.parent().hasChild('v2') && !newData.parent().hasChild('v2') && !data.parent().hasChild('v3') && !newData.parent().hasChild('v3') && !data.parent().hasChild('v4') && !newData.parent().hasChild('v4')"
+          },
+          "v2": {
+            ".validate": "newData.hasChildren(['format','nonce','tag','ciphertext'])",
+            "format": { ".validate": "newData.val() === 2" },
+            "nonce": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{16}$/)" },
+            "tag": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{22}==$/)" },
+            "ciphertext": {
+              ".validate": "(newData.isString() && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren(['0','1'])",
+              "$chunk": { ".validate": "$chunk.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)" }
+            },
+            "$other": { ".validate": false }
+          },
+          "v4": {
+            ".write": "auth !== null && auth.uid === $uid && data.child('_sync/state/head').isNumber() && newData.child('_sync/state/head').val() === data.child('_sync/state/head').val() + 1 && newData.child('_sync/resetRequest').val() === data.child('_sync/resetRequest').val() && (newData.child('_sync/state/generation').val() === data.child('_sync/state/generation').val() || (data.child('_sync/resetRequest').isString() && newData.child('_sync/state/generation').val() === data.child('_sync/resetRequest').val()))",
+            ".validate": "newData.hasChildren(['financeProfile','_sync'])",
+            "_sync": {
+              ".validate": "newData.hasChild('state')",
+              "resetRequest": {
+                ".validate": "data.exists() && newData.val() === data.val()"
+              },
+              "state": {
+                ".validate": "newData.hasChildren(['head','seal'])",
+                "generation": {
+                  ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/) && (newData.val() === data.val() || newData.val() === newData.parent().parent().child('resetRequest').val())"
+                },
+                "head": {
+                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991"
+                },
+                "seal": {
+                  ".validate": "newData.isString() && newData.val().length === 80 && newData.val().matches(/^[A-Za-z0-9+\\/]+$/)"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "index": {
+                ".indexOn": "rev",
+                "$id": {
+                  ".validate": "$id.matches(/^k_[A-F0-9]{64}$/) && newData.hasChildren(['rev','path']) && newData.child('rev').val() === newData.parent().parent().child('state/head').val()",
+                  "rev": { ".validate": "newData.isNumber()" },
+                  "path": { ".validate": "newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)" },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "$section": {
+              ".validate": "($section.matches(/^(financeProfile|transactions|paymentBook|savingsGoals|savingsGoalMovements|recurringExpenses|receiptProductNames|_legacy)$/) || $section.matches(/^k_[A-F0-9]{64}$/)) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+              "_chunks": {
+                ".validate": "newData.hasChildren(['0','1'])",
+                "$part": {
+                  ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                }
+              },
+              "$f1": {
+                ".validate": "$f1.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                "_chunks": {
+                  ".validate": "newData.hasChildren(['0','1'])",
+                  "$part": {
+                    ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                  }
+                },
+                "$f2": {
+                  ".validate": "$f2.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                  "_chunks": {
+                    ".validate": "newData.hasChildren(['0','1'])",
+                    "$part": {
+                      ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                    }
+                  },
+                  "$f3": {
+                    ".validate": "$f3.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                    "_chunks": {
+                      ".validate": "newData.hasChildren(['0','1'])",
+                      "$part": {
+                        ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                      }
+                    },
+                    "$f4": {
+                      ".validate": "$f4.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                      "_chunks": {
+                        ".validate": "newData.hasChildren(['0','1'])",
+                        "$part": {
+                          ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                        }
+                      },
+                      "$f5": {
+                        ".validate": "$f5.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                        "_chunks": {
+                          ".validate": "newData.hasChildren(['0','1'])",
+                          "$part": {
+                            ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                          }
+                        },
+                        "$f6": {
+                          ".validate": "$f6.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                          "_chunks": {
+                            ".validate": "newData.hasChildren(['0','1'])",
+                            "$part": {
+                              ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                            }
+                          },
+                          "$f7": {
+                            ".validate": "$f7.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren())",
+                            "_chunks": {
+                              ".validate": "newData.hasChildren(['0','1'])",
+                              "$part": {
+                                ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                              }
+                            },
+                            "$f8": {
+                              ".validate": "$f8.matches(/^[A-Za-z0-9][A-Za-z0-9_\\-]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChild('_chunks'))",
+                              "_chunks": {
+                                ".validate": "newData.hasChildren(['0','1'])",
+                                "$part": {
+                                  ".validate": "$part.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                                }
+                              },
+                              "$other": {
+                                ".validate": false
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "v3": {
+            ".validate": "newData.hasChildren(['head','documents']) && newData.child('documents').hasChildren(['extensions','financeProfile'])",
+            "head": {
+              ".write": "auth !== null && auth.uid === $uid && data.isNumber() && newData.val() === data.val() + 1",
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991"
+            },
+            "transactions": {
+              ".indexOn": "_rev",
+              "$id": {
+                ".write": "auth !== null && auth.uid === $uid && data.parent().parent().child('head').isNumber() && newData.exists() && newData.child('_rev').val() === newData.parent().parent().child('head').val() && newData.child('_rev').val() === data.parent().parent().child('head').val() + 1",
+                ".validate": "$id.matches(/^[a-fA-F0-9-]{32,36}$/) && newData.hasChildren(['_rev','_seal']) && newData.child('_rev').val() === newData.parent().parent().child('head').val()",
+                "_rev": {
+                  ".validate": "newData.isNumber()"
+                },
+                "_seal": {
+                  ".validate": "newData.isString() && newData.val().length === 80 && newData.val().matches(/^[A-Za-z0-9+\\/]+$/)"
+                },
+                "$field": {
+                  ".validate": "$field.matches(/^[A-Za-z][A-Za-z0-9_]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren(['0','1']))",
+                  "$chunk": {
+                    ".validate": "$chunk.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                  }
+                }
+              }
+            },
+            "documents": {
+              ".indexOn": "_rev",
+              "$id": {
+                ".write": "auth !== null && auth.uid === $uid && data.parent().parent().child('head').isNumber() && newData.exists() && newData.child('_rev').val() === newData.parent().parent().child('head').val() && newData.child('_rev').val() === data.parent().parent().child('head').val() + 1",
+                ".validate": "$id.matches(/^(extensions|financeProfile|paymentBook|savingsGoals|savingsGoalMovements|receiptProductNames)$/) && newData.hasChildren(['_rev','_seal']) && newData.child('_rev').val() === newData.parent().parent().child('head').val()",
+                "_rev": {
+                  ".validate": "newData.isNumber()"
+                },
+                "_seal": {
+                  ".validate": "newData.isString() && newData.val().length === 80 && newData.val().matches(/^[A-Za-z0-9+\\/]+$/)"
+                },
+                "$field": {
+                  ".validate": "$field.matches(/^[A-Za-z][A-Za-z0-9_]*$/) && ((newData.isString() && newData.val().length >= 40 && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)) || newData.hasChildren(['0','1']))",
+                  "$chunk": {
+                    ".validate": "$chunk.matches(/^(0|[1-9][0-9]*)$/) && newData.isString() && newData.val().length <= 65536 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)"
+                  }
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "vaultCapabilities": {
+      "treeSyncEnabled": { ".read": "auth !== null" },
+      "v2": { ".read": "auth !== null" },
+      "recordSyncEnabled": { ".read": "auth !== null" },
+      "recordSync": { "$uid": { ".read": "auth !== null && auth.uid === $uid" } }
+    },
+    "vaultKeyBackups": {
+      "$uid": {
+        ".read": "auth !== null && auth.uid === $uid",
+        ".write": "auth !== null && auth.uid === $uid && auth.token.email_verified === true && newData.exists()",
+        ".validate": "newData.hasChildren(['version','salt','box'])",
+        "version": { ".validate": "newData.val() === 1" },
+        "salt": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{22}==$/)" },
+        "box": {
+          ".validate": "newData.hasChildren(['format','nonce','tag','ciphertext'])",
+          "format": { ".validate": "newData.val() === 2" },
+          "nonce": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{16}$/)" },
+          "tag": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{22}==$/)" },
+          "ciphertext": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{43}=$/)" },
+          "$other": { ".validate": false }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "vaultDeviceRequests": {
+      "$uid": {
+        ".indexOn": "expires",
+        ".read": "auth !== null && auth.uid === $uid && query.orderByChild === 'expires' && query.limitToFirst > 0 && query.limitToFirst <= 20",
+        "$id": {
+          ".read": "auth !== null && auth.uid === $uid && data.child('expires').val() > now",
+          ".write": "auth !== null && auth.uid === $uid && $id.matches(/^[A-F0-9]{64}$/) && (!newData.exists() || (!data.exists() && auth.token.email_verified === true && auth.token.firebase.sign_in_second_factor === 'totp' && (root.child('users').child($uid).child('goblin-vault/v2').exists() || root.child('users').child($uid).child('goblin-vault/v3').exists() || root.child('users').child($uid).child('goblin-vault/v4').exists()) && !newData.hasChild('approved') && !root.child('vaultDeviceApprovals').child($uid).child($id).exists()))",
+          ".validate": "newData.hasChildren(['publicKey','name','expires'])",
+          "publicKey": { ".validate": "newData.isString() && newData.val().length <= 1024 && newData.val().matches(/^[A-Za-z0-9+\\/]+=*$/)" },
+          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+          "expires": { ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 900000" },
+          "approved": {
+            ".write": "auth !== null && auth.uid === $uid && !data.exists() && data.parent().child('expires').val() > now",
+            ".validate": "newData.val() === true"
+          },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "vaultDeviceApprovals": {
+      "$uid": {
+        "$id": {
+          ".read": "auth !== null && auth.uid === $uid && root.child('vaultDeviceRequests').child($uid).child($id).child('expires').val() > now",
+          ".write": "auth !== null && auth.uid === $uid && (!newData.exists() || (!data.exists() && root.child('vaultDeviceRequests').child($uid).child($id).child('expires').val() > now))",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{512}$/)"
+        }
+      }
+    },
+    "vaultDeviceLinks": {
+      "$uid": {
+        "$id": {
+          ".read": "auth !== null && auth.uid === $uid && data.child('expires').val() > now",
+          ".write": "auth !== null && auth.uid === $uid && $id.matches(/^[A-F0-9]{64}$/) && (!newData.exists() || (!data.exists() && (root.child('users').child($uid).child('goblin-vault/v2').exists() || root.child('users').child($uid).child('goblin-vault/v3').exists() || root.child('users').child($uid).child('goblin-vault/v4').exists())))",
+          ".validate": "newData.hasChildren(['expires','box'])",
+          "expires": { ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 900000" },
+          "box": {
+            ".validate": "newData.hasChildren(['format','nonce','tag','ciphertext'])",
+            "format": { ".validate": "newData.val() === 2" },
+            "nonce": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{16}$/)" },
+            "tag": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{22}==$/)" },
+            "ciphertext": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9+\\/]{43}=$/)" },
+            "$other": { ".validate": false }
+          },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

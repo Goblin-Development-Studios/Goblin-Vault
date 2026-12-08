@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             xmlns:views="clr-namespace:Goblin_Vault.Views"
+             x:Class="Goblin_Vault.Views.InboxPage"
+             x:Name="PageRoot"
+             x:DataType="viewModels:InboxViewModel"
+             Title="Inbox">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Inbox"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+            <Label Text="{Binding InboxSummary}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="Manual Transaction Draft"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <DatePicker Date="{Binding Draft.SelectedDate}" />
+
+                    <Entry Text="{Binding Draft.Description}"
+                           Placeholder="Description" />
+
+                    <Entry Text="{Binding Draft.Merchant}"
+                           Placeholder="Merchant" />
+
+                    <Entry Text="{Binding Draft.AmountText}"
+                           Placeholder="Amount CHF"
+                           Keyboard="Numeric" />
+
+                    <Picker ItemsSource="{Binding Draft.Categories}"
+                            ItemDisplayBinding="{Binding Name, x:DataType=models:Category}"
+                            SelectedItem="{Binding Draft.SelectedCategory}"
+                            Title="Category" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="Save Draft"
+                                Command="{Binding Draft.SaveDraftCommand}" />
+                        <Button Grid.Column="1"
+                                Text="Reset"
+                                Command="{Binding Draft.ResetCommand}"
+                                BackgroundColor="{StaticResource Gray600}" />
+                    </Grid>
+
+                    <Label Text="{Binding Draft.Feedback}"
+                           IsVisible="{Binding Draft.HasFeedback}"
+                           TextColor="{StaticResource Primary}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Import Transactions"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <Picker ItemsSource="{Binding ImportSourcePresets}"
+                            ItemDisplayBinding="{Binding Name, x:DataType=models:ImportSourcePreset}"
+                            SelectedItem="{Binding SelectedImportSourcePreset}"
+                            Title="Source preset" />
+
+                    <Label Text="{Binding SelectedPresetDescription}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray500}" />
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="12"
+                          VerticalOptions="Center">
+                        <Label Text="CSV"
+                               VerticalOptions="Center"
+                               TextColor="{StaticResource Gray600}" />
+                        <Button Grid.Column="1"
+                                Text="Pick File"
+                                Command="{Binding PickImportFileCommand}"
+                                IsEnabled="{Binding CanPickImportFile}" />
+                    </Grid>
+
+                    <Label Text="{Binding ImportSummary}"
+                           IsVisible="{Binding HasImportSummary}"
+                           TextColor="{StaticResource Primary}" />
+
+                    <VerticalStackLayout IsVisible="{Binding HasPendingImport}"
+                                         Spacing="8">
+                        <Label Text="{Binding PreviewSummary}"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource Gray600}" />
+
+                        <CollectionView ItemsSource="{Binding ImportPreviewTransactions}"
+                                        HeightRequest="210">
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="models:Transaction">
+                                    <Grid ColumnDefinitions="*,Auto"
+                                          RowDefinitions="Auto,Auto"
+                                          Padding="0,6"
+                                          RowSpacing="2">
+                                        <Label Text="{Binding Description}"
+                                               FontAttributes="Bold" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding AmountDisplay}"
+                                               FontAttributes="Bold" />
+                                        <Label Grid.Row="1"
+                                               Text="{Binding CategoryName}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource Gray500}" />
+                                        <Label Grid.Row="1"
+                                               Grid.Column="1"
+                                               Text="{Binding StatusLabel}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource Primary}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                        </CollectionView>
+
+                        <Grid ColumnDefinitions="*,*"
+                              ColumnSpacing="10">
+                            <Button Text="Confirm"
+                                    Command="{Binding ConfirmImportCommand}" />
+                            <Button Grid.Column="1"
+                                    Text="Cancel"
+                                    Command="{Binding CancelImportCommand}"
+                                    BackgroundColor="{StaticResource Gray600}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16"
+                    IsVisible="{Binding HasImportHistory}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Import History"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <CollectionView ItemsSource="{Binding ImportHistory}"
+                                    HeightRequest="180">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="models:ImportBatch">
+                                <Grid ColumnDefinitions="*,Auto"
+                                      RowDefinitions="Auto,Auto,Auto"
+                                      Padding="0,6"
+                                      RowSpacing="2">
+                                    <Label Text="{Binding SourceName}"
+                                           FontAttributes="Bold" />
+                                    <Button Grid.Column="1"
+                                            Grid.RowSpan="2"
+                                            Text="Undo"
+                                            Padding="10,4"
+                                            Command="{Binding ViewModel.UndoImportCommand, Source={x:Reference PageRoot}, x:DataType=views:InboxPage}"
+                                            CommandParameter="{Binding Id}" />
+                                    <Label Grid.Row="1"
+                                           Text="{Binding CompletedDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                    <Label Grid.Row="2"
+                                           Grid.ColumnSpan="2"
+                                           Text="{Binding Summary}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray600}" />
+                                </Grid>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="Review Queue"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="{Binding LastAction}"
+                   IsVisible="{Binding HasLastAction}"
+                   TextColor="{StaticResource Primary}" />
+
+            <Label Text="{Binding EmptyInboxMessage}"
+                   IsVisible="{Binding HasNoInboxTransactions}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding InboxTransactions}"
+                            IsVisible="{Binding HasInboxTransactions}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:Transaction">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+                                <Label Text="{Binding Description}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding AmountDisplay}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding Merchant}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding StatusLabel}"
+                                       TextColor="{StaticResource Primary}" />
+                                <Label Grid.Row="2"
+                                       Text="{Binding CategoryName}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Label Grid.Row="2"
+                                       Grid.Column="1"
+                                       Text="{Binding DateDisplay}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Button Grid.Row="3"
+                                        Margin="0,10,0,0"
+                                        Text="Approve"
+                                        Command="{Binding ViewModel.ApproveCommand, Source={x:Reference PageRoot}, x:DataType=views:InboxPage}"
+                                        CommandParameter="{Binding Id}" />
+                                <Button Grid.Row="3"
+                                        Grid.Column="1"
+                                        Margin="10,10,0,0"
+                                        Text="Exclude"
+                                        BackgroundColor="{StaticResource Gray600}"
+                                        Command="{Binding ViewModel.ExcludeCommand, Source={x:Reference PageRoot}, x:DataType=views:InboxPage}"
+                                        CommandParameter="{Binding Id}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

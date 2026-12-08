@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             x:Class="Goblin_Vault.Views.SyncStatusPage"
+             x:DataType="viewModels:SyncStatusViewModel"
+             Title="Sync">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Sync"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="{Binding AttentionSummary}"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+                    <Label Text="{Binding NetworkStatus}"
+                           TextColor="{StaticResource Gray600}" />
+                    <Label Text="{Binding FirebaseMode}"
+                           TextColor="{StaticResource Gray600}" />
+                    <Label Text="{Binding AuthStatus}"
+                           TextColor="{StaticResource Gray600}"
+                           LineBreakMode="WordWrap" />
+                    <Label Text="{Binding LastRefreshedDisplay}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray500}" />
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Refresh"
+                                Command="{Binding RefreshCommand}" />
+                        <Button Grid.Column="1"
+                                Text="Check Cloud"
+                                Command="{Binding RefreshCloudCountsCommand}"
+                                IsEnabled="{Binding CanCheckCloud}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Arm Recovery"
+                                Command="{Binding ArmRecoveryCommand}"
+                                IsEnabled="{Binding CanArmRecovery}"
+                                BackgroundColor="{StaticResource Gray600}" />
+                        <Button Grid.Column="1"
+                                Text="{Binding RecoveryActionText}"
+                                Command="{Binding PushLocalMirrorCommand}"
+                                IsEnabled="{Binding CanPushLocalMirror}"
+                                BackgroundColor="{StaticResource Magenta}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Cancel Recovery"
+                                Command="{Binding CancelRecoveryCommand}"
+                                IsEnabled="{Binding CanCancelRecovery}"
+                                BackgroundColor="{StaticResource Gray600}" />
+                        <Button Grid.Column="1"
+                                Text="Settings"
+                                Command="{Binding OpenSettingsCommand}"
+                                BackgroundColor="{StaticResource Gray600}" />
+                    </Grid>
+
+                    <Label Text="{Binding RecoveryFeedback}"
+                           IsVisible="{Binding HasRecoveryFeedback}"
+                           TextColor="{StaticResource Primary}"
+                           LineBreakMode="WordWrap" />
+                </VerticalStackLayout>
+            </Border>
+
+            <CollectionView ItemsSource="{Binding Items}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="viewModels:SyncStatusItem">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding Name}"
+                                           FontAttributes="Bold"
+                                           FontSize="18" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding AttentionDisplay}"
+                                           FontAttributes="Bold"
+                                           TextColor="{StaticResource Primary}" />
+                                </Grid>
+
+                                <Label Text="{Binding Status}"
+                                       TextColor="{StaticResource Gray600}"
+                                       LineBreakMode="WordWrap" />
+
+                                <Label Text="{Binding LastSyncDisplay}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Primary}"
+                                       LineBreakMode="WordWrap" />
+
+                                <Grid RowDefinitions="Auto,Auto"
+                                      ColumnDefinitions="*,*"
+                                      ColumnSpacing="8"
+                                      RowSpacing="4">
+                                    <Label Text="{Binding LocalState}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}"
+                                           LineBreakMode="WordWrap" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding CloudState}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}"
+                                           LineBreakMode="WordWrap" />
+                                    <Label Grid.Row="1"
+                                           Grid.ColumnSpan="2"
+                                           Text="{Binding Detail}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}"
+                                           LineBreakMode="WordWrap" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

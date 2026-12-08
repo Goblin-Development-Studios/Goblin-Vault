@@ -1,0 +1,9 @@
+<Project>
+  <!-- Imported only by the isolated Windows Debug UI build. -->
+  <Target Name="UseCapitalUiFixture" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Compile Remove="App.xaml.cs" />
+      <Compile Include="$(MSBuildThisFileDirectory)App.Check.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

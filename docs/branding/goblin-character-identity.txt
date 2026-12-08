@@ -1,0 +1,43 @@
+GOBLIN DEVELOPMENT STUDIOS — MASCOT IDENTITY
+Approved reference: 14 October 2026
+
+The user selected this exact goblin as the recurring corporate mascot for future apps.
+The retained image is the visual source of truth. A text description alone is not sufficient to reproduce his identity.
+
+CANONICAL REFERENCE
+Project master: Goblin Vault/Resources/Images/goblin_vault_logo.png
+Personal template: artifact-template-goblin-development-studios-mascot/assets/reference.png
+SHA-256: D3525D8864DAE47C0BED2B6872B2D5DF3FA8E5E4857BE3D909F6930E3CD587AC
+Format: transparent PNG, 1254 x 1254 pixels. Preserve the alpha channel and original master.
+
+STANDALONE STUDIO MASCOT
+Project asset: docs/branding/goblin-studio-mascot.png
+Personal template asset: assets/goblin-studio-mascot.png
+SHA-256: 953E3BD72B375937CD0B35C979C18698C8445ECE20416BF4E60845994A62F8BF
+Format: transparent PNG, 1254 x 1254 pixels; waist-up goblin with folded arms, no vault.
+Created on 14 October 2026 by editing the canonical reference with built-in image_gen.
+Use this cutout for studio branding and as the starting reference for other apps. Reuse it unchanged when the standalone pose fits. Preserve the canonical Goblin Vault emblem as well.
+
+KEEP THE SAME GOBLIN
+- The broad green head, long angular nose and very large, pointed triangular ears.
+- The ears' warm brown interiors, thick dark outlines and distinctive wide silhouette.
+- The heavy expressive eyebrows, cream eyes with dark pupils, crooked friendly grin and small ivory fang details.
+- The bare, ridged scalp; do not add hair, a hat or a different facial structure by default.
+- The lime/olive green skin, dark green shadows, compact broad-shouldered proportions and brown vest.
+- The chunky square pixels, stepped edges, limited-color shading and 16-bit game-art appearance.
+- Use the reference image to resolve exact shapes, colors and facial details; do not substitute a generic goblin.
+
+WHAT CAN VARY FOR ANOTHER APP
+The vault belongs to Goblin Vault's setting. Another app may use a different relevant background or prop while retaining this goblin.
+Pose and expression may adapt to the intended scene, but the recognizable character design must remain the same.
+Keep the brown vest as his default outfit unless the user requests a change.
+Both references show a waist-up pose with folded arms. The standalone asset is a separate character cutout, not a full character turnaround.
+
+REUSE WORKFLOW
+1. Reuse the standalone PNG for studio branding, or the original vault emblem for Goblin Vault, whenever that composition fits the task.
+2. For a new scene, prop or pose, inspect the standalone PNG and canonical reference, then supply the appropriate retained PNG as the character-identity reference to image_gen. Use an edit or image-referenced generation, never a text-only recreation of the mascot.
+3. State the requested scene change and explicitly preserve the goblin's face, ears, proportions, outfit and pixel-art treatment.
+4. Compare the result with the approved master before using it. Reject character drift, smooth vector rendering, painterly shading and changed facial features.
+5. Save approved variants separately; do not replace the canonical reference. Keep app-specific assets in that app's project.
+
+The personal template includes the exact master image and this guide so the identity can be reused outside the Goblin Vault repository.

@@ -361,3 +361,16 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local vault data, builds and workstation configuration
+/artifacts/
+/backups/
+/.firebase/
+/docs/phase-*/
+/Goblin Vault/firebase-client.json
+/Goblin Vault/firebase-android.local.json
+*.keystore
+*.jks
+*.apk
+*.aab
+*.msix

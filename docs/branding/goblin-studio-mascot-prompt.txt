@@ -1,0 +1,10 @@
+Mode: built-in image_gen edit, transparent_background=true
+Source: Goblin Vault/Resources/Images/goblin_vault_logo.png
+Output: docs/branding/goblin-studio-mascot.png
+
+Use case: background-extraction
+Asset type: reusable transparent PNG mascot for Goblin Development Studios and future app branding.
+Input image 1 is the edit target and approved master character reference.
+Primary request: remove the entire steel bank vault and all of its metal rim, locking wheel, bolts, hinges and background. Keep ONLY the exact existing goblin on a genuinely transparent background.
+Preserve the goblin's existing pixel artwork as faithfully as possible: identical face, nose, eye shape and direction, eyebrows, crooked friendly grin and little fang, huge pointed ear silhouette and brown inner ears, bare ridged scalp, green skin colors and shading, brown vest and button, chunky dark outlines, proportions, folded arms, waist-up crop, pose and expression. Do not redesign, redraw into a different character, change clothes, add limbs, extend the body, or add any props.
+Composition: one centered standalone waist-up goblin with comfortable transparent margin around every edge. Preserve crisp square-pixel edges and original 16-bit pixel-art style. No vault remains anywhere, including between the ears and behind arms. No text, watermark, ground, shadow, checkerboard, colored backdrop, or icon tile. Actual transparent alpha outside the character.

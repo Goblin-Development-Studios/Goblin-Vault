@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             xmlns:views="clr-namespace:Goblin_Vault.Views"
+             x:Class="Goblin_Vault.Views.ClassificationRulesPage"
+             x:Name="PageRoot"
+             x:DataType="viewModels:ClassificationRulesViewModel"
+             Title="Rules">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Rules"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+            <Label Text="{Binding RuleSummary}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="{Binding EditorTitle}"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <Entry Text="{Binding MerchantPattern}"
+                           Placeholder="Merchant pattern" />
+
+                    <Picker ItemsSource="{Binding Categories}"
+                            ItemDisplayBinding="{Binding Name, x:DataType=models:Category}"
+                            SelectedItem="{Binding SelectedCategory}"
+                            Title="Category" />
+
+                    <Grid RowDefinitions="Auto,Auto"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="10"
+                          RowSpacing="10">
+                        <Button Text="Save"
+                                Command="{Binding SaveRuleCommand}" />
+                        <Button Grid.Column="1"
+                                Text="New"
+                                Command="{Binding NewRuleCommand}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                        <Button Grid.Row="1"
+                                Grid.ColumnSpan="2"
+                                Text="Refresh"
+                                Command="{Binding RefreshCommand}"
+                                BackgroundColor="{StaticResource Gray600}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="10">
+                        <Button Text="Pull Cloud"
+                                Command="{Binding PullRulesCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                        <Button Grid.Column="1"
+                                Text="Push Cloud"
+                                Command="{Binding PushRulesCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Label Text="{Binding SyncStatus}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+
+                    <Label Text="{Binding Feedback}"
+                           IsVisible="{Binding HasFeedback}"
+                           TextColor="{StaticResource Primary}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="Learned Rules"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="No learned rules yet"
+                   IsVisible="{Binding HasNoRules}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding Rules}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ClassificationRule">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto"
+                                  RowDefinitions="Auto,Auto,Auto,Auto"
+                                  RowSpacing="5">
+                                <Label Text="{Binding MerchantPattern}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding ConfidenceDisplay}"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource Primary}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding CategoryName}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding LastApprovedDisplay}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Label Grid.Row="2"
+                                       Grid.ColumnSpan="2"
+                                       Text="{Binding Summary}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Grid Grid.Row="3"
+                                      Grid.ColumnSpan="2"
+                                      ColumnDefinitions="*,*"
+                                      ColumnSpacing="10"
+                                      Margin="0,8,0,0">
+                                    <Button Text="Edit"
+                                            Command="{Binding ViewModel.EditRuleCommand, Source={x:Reference PageRoot}, x:DataType=views:ClassificationRulesPage}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="1"
+                                            Text="Delete"
+                                            BackgroundColor="{StaticResource Magenta}"
+                                            Command="{Binding ViewModel.DeleteRuleCommand, Source={x:Reference PageRoot}, x:DataType=views:ClassificationRulesPage}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

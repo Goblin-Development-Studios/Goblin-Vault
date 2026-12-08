@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             x:Class="Goblin_Vault.Views.HomePage"
+             x:DataType="viewModels:HomeViewModel"
+             Title="Home">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="18">
+            <VerticalStackLayout Spacing="4">
+                <Label Text="Goblin Vault"
+                       FontAttributes="Bold"
+                       FontSize="28"
+                       TextColor="{StaticResource MidnightBlue}" />
+                <Label Text="Personal finance command center"
+                       FontSize="14"
+                       TextColor="{StaticResource Gray500}" />
+            </VerticalStackLayout>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="14">
+                        <VerticalStackLayout Spacing="3">
+                            <Label Text="Dashboard month"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray600}" />
+                            <Label Text="{Binding DashboardPeriodLabel}"
+                                   FontAttributes="Bold"
+                                   FontSize="24"
+                                   TextColor="{StaticResource MidnightBlue}" />
+                            <Label Text="{Binding DashboardPeriodDetail}"
+                                   TextColor="{StaticResource Gray600}"
+                                   LineBreakMode="WordWrap" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Grid.Column="1"
+                                             Spacing="3"
+                                             HorizontalOptions="End">
+                            <Label Text="{Binding StatusText}"
+                                   FontAttributes="Bold"
+                                   FontSize="18"
+                                   HorizontalTextAlignment="End"
+                                   TextColor="{StaticResource Primary}" />
+                            <Label Text="{Binding CloseReadiness}"
+                                   HorizontalTextAlignment="End"
+                                   TextColor="{StaticResource Gray600}" />
+                            <Label Text="{Binding NextCloseDue}"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="End"
+                                   TextColor="{StaticResource MidnightBlue}" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="Approved spend"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray600}" />
+                            <Label Text="{Binding SpendDisplay}"
+                                   FontAttributes="Bold"
+                                   FontSize="20" />
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="1"
+                                             Spacing="2">
+                            <Label Text="Restgeld"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray600}" />
+                            <Label Text="{Binding RestgeldDisplay}"
+                                   FontAttributes="Bold"
+                                   FontSize="20" />
+                            <Label Text="{Binding MonthlyBaselineDisplay}"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray600}" />
+                            <Label Text="{Binding PlanSourceDisplay}"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Gray500}"
+                                   LineBreakMode="WordWrap" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <VerticalStackLayout Spacing="10">
+                <Border StrokeShape="RoundRectangle 8" Padding="12">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Workspace"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                        <Label Text="{Binding WorkspaceTransactionCount}"
+                               FontAttributes="Bold"
+                               FontSize="20" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border StrokeShape="RoundRectangle 8" Padding="12">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Inbox"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                        <Label Text="{Binding InboxCount}"
+                               FontAttributes="Bold"
+                               FontSize="20" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border StrokeShape="RoundRectangle 8" Padding="12">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Approved"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                        <Label Text="{Binding ApprovedCount}"
+                               FontAttributes="Bold"
+                               FontSize="20" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+
+            <CollectionView ItemsSource="{Binding DashboardMetrics}">
+                <CollectionView.ItemsLayout>
+                    <GridItemsLayout Orientation="Vertical"
+                                     Span="{OnIdiom Phone=1, Default=2}"
+                                     VerticalItemSpacing="10"
+                                     HorizontalItemSpacing="10" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:DashboardMetric">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Padding="14"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource OffBlack}}">
+                            <VerticalStackLayout Spacing="5">
+                                <Label Text="{Binding Label}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Label Text="{Binding Value}"
+                                       FontAttributes="Bold"
+                                       FontSize="18"
+                                       LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding Detail}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}"
+                                       LineBreakMode="TailTruncation" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Label Text="Category Totals"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="{Binding EmptyCategoryMessage}"
+                   IsVisible="{Binding HasNoCategoryTotals}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding CategoryTotals}"
+                            IsVisible="{Binding HasCategoryTotals}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:CategorySpendSummary">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto"
+                                  RowDefinitions="Auto,Auto"
+                                  RowSpacing="4">
+                                <Label Text="{Binding CategoryName}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding AmountDisplay}"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource Primary}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding Detail}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding ShareDisplay}"
+                                       TextColor="{StaticResource Gray500}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Label Text="Close Signals"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="{Binding EmptyCloseSignalsMessage}"
+                   IsVisible="{Binding HasNoFailedChecks}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding FailedChecks}"
+                            IsVisible="{Binding HasFailedChecks}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:CheckResult">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto"
+                                  RowDefinitions="Auto,Auto,Auto"
+                                  RowSpacing="4">
+                                <Label Text="{Binding Definition.Name}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding StatusLabel}"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource Magenta}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding WhereToFix}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding CountDisplay}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="2"
+                                       Grid.ColumnSpan="2"
+                                       Text="{Binding Definition.FixHint}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

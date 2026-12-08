@@ -1,4 +1,7 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+
+using Goblin_Vault.Repositories;
+using Goblin_Vault.Services;
 
 namespace Goblin_Vault
 {
@@ -13,7 +16,10 @@ namespace Goblin_Vault
                 {
                     fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
                     fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+                    fonts.AddFont("Lucide.ttf", "Lucide");
                 });
+
+            DesktopInteractions.Configure();
 
 #if DEBUG
     		builder.Logging.AddDebug();

@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Otp.NET" Version="1.4.1" />
+    <Compile Include="../../Goblin Vault/Services/FirebaseAuthService.DeviceRecovery.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountMerge.cs" Link="AccountMerge.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountSync.cs" Link="AccountSync.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountSync.Records.cs" />
+    <Compile Include="../../Goblin Vault/Services/RecordVault.cs" />
+    <Compile Include="../../Goblin Vault/Services/TreeVault.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountSync.Tree.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountSync.Encryption.cs" Link="AccountSync.Encryption.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountSync.TrustedDevices.cs" Link="AccountSync.TrustedDevices.cs" />
+    <Compile Include="../../Goblin Vault/Services/VaultEncryption.cs" Link="VaultEncryption.cs" />
+    <Compile Include="../../Goblin Vault/Services/AccountData.cs" Link="AccountData.cs" />
+    <Compile Include="../../Goblin Vault/Services/FirebaseAuthService.cs" Link="FirebaseAuthService.cs" />
+    <Compile Include="../../Goblin Vault/Services/FirebaseAuthService.Mfa.cs" Link="FirebaseAuthService.Mfa.cs" />
+    <Compile Include="../../Goblin Vault/Services/IFirebaseAuthService.cs" Link="IFirebaseAuthService.cs" />
+    <Compile Include="../../Goblin Vault/Services/FirebaseClientConfiguration.cs" Link="FirebaseClientConfiguration.cs" />
+    <Compile Include="../../Goblin Vault/Repositories/FirebaseRealtimeDatabaseSettings.cs" Link="FirebaseRealtimeDatabaseSettings.cs" />
+    <Compile Include="../../Goblin Vault/Models/RegionalPreferences.cs" Link="RegionalPreferences.cs" />
+    <Compile Include="../../Goblin Vault/Services/L.cs" Link="L.cs" />
+    <EmbeddedResource Include="../../Goblin Vault/Resources/Localization/*.json" LogicalName="Goblin_Vault.Localization.%(Filename).json" />
+    <Compile Include="../../Goblin Vault/Models/PaymentPlan.cs" Link="PaymentPlan.cs" />
+    <Compile Include="../../Goblin Vault/Models/Transaction.cs" Link="Transaction.cs" />
+    <Compile Include="../../Goblin Vault/Models/ExpenseItem.cs" Link="ExpenseItem.cs" />
+    <Compile Include="../../Goblin Vault/Models/RecurringExpense.cs" />
+    <Compile Include="../../Goblin Vault/Models/RepeatPattern.cs" />
+    <Compile Include="../../Goblin Vault/Models/PeriodBudget.cs" />
+    <Compile Include="../../Goblin Vault/Services/PeriodBudgets.cs" />
+    <Compile Include="../../Goblin Vault/Services/MarketPrices.cs" />
+    <Compile Include="../../Goblin Vault/Services/CapitalPriceRefresh.cs" />
+    <Compile Include="../../Goblin Vault/Services/RecurringExpenseStore.cs" />
+    <Compile Include="../../Goblin Vault/Services/ProductSpending.cs" Link="ProductSpending.cs" />
+    <Compile Include="../../Goblin Vault/Services/ProductCategorySuggestions.cs" />
+    <Compile Include="../../Goblin Vault/Services/ProductGroups.cs" />
+    <Compile Include="../../Goblin Vault/Services/StarterExpenseCategories.cs" />
+    <Compile Include="../../Goblin Vault/Models/Category.cs" Link="Category.cs" />
+    <Compile Include="../../Goblin Vault/Services/MainAccountStatement.cs" />
+    <Compile Include="../../Goblin Vault/Services/MonthlySpendingMoney.cs" />
+    <Compile Include="../../Goblin Vault/Services/SpendingPeriod.cs" />
+    <Compile Include="../../Goblin Vault/Services/ExpensePeriodLedger.cs" />
+    <Compile Include="../../Goblin Vault/Services/ShopNames.cs" />
+    <Compile Include="../../Goblin Vault/Models/SavingsGoalMovement.cs" />
+    <Compile Include="../../Goblin Vault/Models/FundAccount.cs" />
+    <Compile Include="../../Goblin Vault/Models/FinanceProfile.cs" Link="FinanceProfile.cs" />
+    <Compile Include="../../Goblin Vault/Services/FinanceProfileStore.cs" Link="FinanceProfileStore.cs" />
+    <Compile Include="../../Goblin Vault/Services/YearReport.cs" Link="YearReport.cs" />
+    <Compile Include="../../Goblin Vault/Services/ProfileSyncEngine.cs" Link="ProfileSyncEngine.cs" />
+    <Compile Include="../../Goblin Vault/Models/Enums.cs" Link="Enums.cs" />
+    <Compile Include="../../Goblin Vault/Models/ReceiptOcrSuggestion.cs" Link="ReceiptOcrSuggestion.cs" />
+    <Compile Include="../../Goblin Vault/Repositories/StoredTransactionRecord.cs" Link="StoredTransactionRecord.cs" />
+    <Compile Include="../../Goblin Vault/Services/PersonalFinanceMath.cs" Link="PersonalFinanceMath.cs" />
+    <Compile Include="../../Goblin Vault/Services/PaydayPlanning.cs" Link="PaydayPlanning.cs" />
+    <Compile Include="../../Goblin Vault/Services/MonthlyIncome.cs" Link="MonthlyIncome.cs" />
+    <Compile Include="../../Goblin Vault/Services/MonthlyFixedCosts.cs" Link="MonthlyFixedCosts.cs" />
+    <Compile Include="../../Goblin Vault/Services/PayingAccountSuggestions.cs" />
+    <Compile Include="../../Goblin Vault/Services/PaymentPlanService.cs" Link="PaymentPlanService.cs" />
+    <Compile Include="../../Goblin Vault/Services/IReceiptOcrParserService.cs" Link="IReceiptOcrParserService.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptOcrParserService.cs" Link="ReceiptOcrParserService.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptLineParser.cs" Link="ReceiptLineParser.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptLineModel.cs" />
+    <Compile Include="../../Goblin Vault/Services/SharedScannerModel.cs" />
+    <Compile Include="../../Goblin Vault/Services/ScannerLearning.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptModelUpdates.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptProductMemory.cs" />
+    <EmbeddedResource Include="../../firebase/receipt-model/receipt-model-v1.json" LogicalName="Goblin_Vault.receipt-model-v1.json" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptScanStability.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReceiptTextLayout.cs" Link="ReceiptTextLayout.cs" />
+  </ItemGroup>
+</Project>

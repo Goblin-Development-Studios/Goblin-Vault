@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             xmlns:views="clr-namespace:Goblin_Vault.Views"
+             x:Class="Goblin_Vault.Views.SettingsPage"
+             x:Name="PageRoot"
+             x:DataType="viewModels:SettingsViewModel"
+             Title="Settings">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Settings"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Source workbook"
+                           FontAttributes="Bold" />
+                    <Label Text="{Binding WorkbookPath}"
+                           LineBreakMode="WordWrap"
+                           TextColor="{StaticResource Gray600}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="{Binding ForecastEditorTitle}"
+                           FontAttributes="Bold" />
+
+                    <Grid RowDefinitions="Auto,Auto"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="8"
+                          RowSpacing="8">
+                        <Entry Grid.ColumnSpan="2"
+                               Text="{Binding ForecastDriver}"
+                               Placeholder="Driver" />
+                        <Entry Grid.Row="1"
+                               Text="{Binding ForecastValue}"
+                               Placeholder="Value"
+                               Keyboard="Numeric" />
+                        <Entry Grid.Row="1"
+                               Grid.Column="1"
+                               Text="{Binding ForecastUnit}"
+                               Placeholder="Unit" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Entry Text="{Binding ForecastAppliesFromText}"
+                               Placeholder="Applies from yyyy-MM-dd" />
+                        <Entry Grid.Column="1"
+                               Text="{Binding ForecastAppliesToText}"
+                               Placeholder="Applies to yyyy-MM-dd" />
+                    </Grid>
+
+                    <Editor Text="{Binding ForecastSourceNotes}"
+                            Placeholder="Forecast notes"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="58" />
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="12"
+                          VerticalOptions="Center">
+                        <Label Text="Active"
+                               VerticalOptions="Center"
+                               TextColor="{StaticResource Gray600}" />
+                        <Switch Grid.Column="1"
+                                IsToggled="{Binding ForecastIsActive}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Save Assumption"
+                                Command="{Binding SaveForecastAssumptionCommand}" />
+                        <Button Grid.Column="1"
+                                Text="New"
+                                Command="{Binding NewForecastAssumptionCommand}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Pull Cloud"
+                                Command="{Binding PullForecastAssumptionsCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                        <Button Grid.Column="1"
+                                Text="Push Cloud"
+                                Command="{Binding PushForecastAssumptionsCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Label Text="{Binding ForecastFeedback}"
+                           IsVisible="{Binding HasForecastFeedback}"
+                           TextColor="{StaticResource Primary}" />
+
+                    <Label Text="{Binding ForecastSyncStatus}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+
+                    <Label Text="{Binding ForecastAssumptionSummary}"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <VerticalStackLayout IsVisible="{Binding ShowStorageDetails}"
+                                         Spacing="4">
+                        <Label Text="{Binding ForecastStorePath}"
+                               FontSize="12"
+                               LineBreakMode="WordWrap"
+                               TextColor="{StaticResource Gray500}" />
+
+                        <Label Text="{Binding ForecastCloudStorePath}"
+                               FontSize="12"
+                               LineBreakMode="WordWrap"
+                               TextColor="{StaticResource Gray500}" />
+                    </VerticalStackLayout>
+
+                    <Label Text="No forecast assumptions yet"
+                           IsVisible="{Binding HasNoForecastAssumptions}"
+                           TextColor="{StaticResource Gray500}" />
+
+                    <CollectionView ItemsSource="{Binding ForecastAssumptions}"
+                                    IsVisible="{Binding HasForecastAssumptions}">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="models:ForecastAssumption">
+                                <Border StrokeShape="RoundRectangle 8"
+                                        Margin="0,0,0,10"
+                                        Padding="12">
+                                    <VerticalStackLayout Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label Text="{Binding Driver}"
+                                                   FontAttributes="Bold" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding ValueDisplay}"
+                                                   TextColor="{StaticResource Primary}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label Text="{Binding PeriodDisplay}"
+                                                   FontSize="12"
+                                                   TextColor="{StaticResource Gray500}" />
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding StatusDisplay}"
+                                                   FontSize="12"
+                                                   TextColor="{StaticResource Gray600}" />
+                                        </Grid>
+                                        <Label Text="{Binding NotesDisplay}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource Gray600}" />
+                                        <Grid ColumnDefinitions="*,*"
+                                              ColumnSpacing="8">
+                                            <Button Text="Edit"
+                                                    Command="{Binding ViewModel.EditForecastAssumptionCommand, Source={x:Reference PageRoot}, x:DataType=views:SettingsPage}"
+                                                    CommandParameter="{Binding .}" />
+                                            <Button Grid.Column="1"
+                                                    Text="Delete"
+                                                    Command="{Binding ViewModel.DeleteForecastAssumptionCommand, Source={x:Reference PageRoot}, x:DataType=views:SettingsPage}"
+                                                    CommandParameter="{Binding .}"
+                                                    BackgroundColor="{StaticResource Magenta}" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Storage"
+                           FontAttributes="Bold" />
+                    <Label Text="{Binding StorageMode}"
+                           TextColor="{StaticResource Gray600}" />
+                    <Button Text="{Binding StorageDetailsButtonText}"
+                            Command="{Binding ToggleStorageDetailsCommand}"
+                            BackgroundColor="{StaticResource Gray600}" />
+                    <Label Text="{Binding TransactionStorePath}"
+                           IsVisible="{Binding ShowStorageDetails}"
+                           LineBreakMode="WordWrap"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray500}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Budget Plan"
+                           FontAttributes="Bold" />
+
+                    <Entry Text="{Binding MonthlyIncomeText}"
+                           Placeholder="Monthly income CHF"
+                           Keyboard="Numeric" />
+
+                    <Entry Text="{Binding FixedCostsText}"
+                           Placeholder="Fixed costs CHF"
+                           Keyboard="Numeric" />
+
+                    <Entry Text="{Binding SavingsAllocationText}"
+                           Placeholder="Savings allocation CHF"
+                           Keyboard="Numeric" />
+
+                    <Entry Text="{Binding VariableSpendBudgetText}"
+                           Placeholder="Variable spend budget CHF"
+                           Keyboard="Numeric" />
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="{Binding EffectiveVariableBudgetDisplay}"
+                                   FontAttributes="Bold"
+                                   FontSize="18" />
+                            <Label Text="{Binding BudgetPlanSource}"
+                                   TextColor="{StaticResource Gray600}" />
+                        </VerticalStackLayout>
+
+                        <Button Grid.Column="1"
+                                Text="Save Plan"
+                                Command="{Binding SaveBudgetPlanCommand}"
+                                VerticalOptions="Center" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Pull Cloud"
+                                Command="{Binding PullBudgetPlanCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                        <Button Grid.Column="1"
+                                Text="Push Cloud"
+                                Command="{Binding PushBudgetPlanCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Label Text="{Binding BudgetSyncStatus}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+
+                    <Label Text="{Binding BudgetFeedback}"
+                           IsVisible="{Binding HasBudgetFeedback}"
+                           TextColor="{StaticResource Primary}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Firebase Authentication"
+                           FontAttributes="Bold" />
+
+                    <Entry Text="{Binding FirebaseWebApiKey}"
+                           Placeholder="Firebase Web API key"
+                           IsPassword="True" />
+
+                    <Entry Text="{Binding AuthEmail}"
+                           Placeholder="Email"
+                           Keyboard="Email" />
+
+                    <Entry Text="{Binding AuthPassword}"
+                           Placeholder="Password"
+                           IsPassword="True" />
+
+                    <Grid RowDefinitions="Auto,Auto"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="8"
+                          RowSpacing="8">
+                        <Button Text="Sign in"
+                                Command="{Binding SignInCommand}" />
+                        <Button Grid.Column="1"
+                                Text="Create"
+                                Command="{Binding CreateAccountCommand}" />
+                        <Button Grid.Row="1"
+                                Grid.ColumnSpan="2"
+                                Text="Sign out"
+                                Command="{Binding SignOutCommand}" />
+                    </Grid>
+
+                    <Label Text="{Binding FirebaseAuthStatus}"
+                           TextColor="{StaticResource Gray600}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Firebase Realtime Database"
+                           FontAttributes="Bold" />
+
+                    <Entry Text="{Binding FirebaseDatabaseUrl}"
+                           Placeholder="https://goblin-vault-default-rtdb.europe-west1.firebasedatabase.app"
+                           Keyboard="Url" />
+
+                    <Entry Text="{Binding FirebaseRootPath}"
+                           Placeholder="goblin-vault/v1/personal" />
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="12"
+                          VerticalOptions="Center">
+                        <Label Text="Use Firebase"
+                               VerticalOptions="Center"
+                               TextColor="{StaticResource Gray600}" />
+                        <Switch Grid.Column="1"
+                                IsToggled="{Binding UseFirebaseRealtimeDatabase}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="12"
+                          VerticalOptions="Center">
+                        <Label Text="User path"
+                               VerticalOptions="Center"
+                               TextColor="{StaticResource Gray600}" />
+                        <Switch Grid.Column="1"
+                                IsToggled="{Binding UseAuthenticatedUserPath}" />
+                    </Grid>
+
+                    <Label Text="{Binding FirebaseSecuritySummary}"
+                           TextColor="{StaticResource Gray600}"
+                           LineBreakMode="WordWrap" />
+
+                    <Label Text="{Binding FirebaseEndpointPreview}"
+                           LineBreakMode="WordWrap"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray500}" />
+
+                    <Grid RowDefinitions="Auto,Auto"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="8"
+                          RowSpacing="8">
+                        <Button Text="Save"
+                                Command="{Binding SaveFirebaseSettingsCommand}" />
+                        <Button Grid.Column="1"
+                                Text="Push"
+                                Command="{Binding PushCurrentTransactionsCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                        <Button Grid.Row="1"
+                                Grid.ColumnSpan="2"
+                                Text="Reload"
+                                Command="{Binding ReloadTransactionsCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                    </Grid>
+
+                    <Label Text="{Binding SettingsFeedback}"
+                           IsVisible="{Binding HasSettingsFeedback}"
+                           TextColor="{StaticResource Primary}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="Export"
+                           FontAttributes="Bold" />
+                    <Label Text="{Binding ExportMode}"
+                           TextColor="{StaticResource Gray600}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

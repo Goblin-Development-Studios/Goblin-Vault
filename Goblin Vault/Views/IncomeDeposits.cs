@@ -1,0 +1,95 @@
+using Goblin_Vault.Models;
+using Goblin_Vault.Services;
+using static Goblin_Vault.Views.FinanceUi;
+
+namespace Goblin_Vault.Views;
+
+internal static class IncomeDeposits
+{
+    public static View CardFor(ContentPage page, DateOnly month, Action<DateOnly> select, Action refresh, bool showMonthEditor = false)
+    {
+        var profile = PersonalFinances.Instance.Profile;
+        var rows = MonthlyIncome.ForMonth(profile, month);
+        var deposits = profile.IncomeReceipts.Where(r => r.Month == month).ToDictionary(r => r.ItemId);
+        var title = Text(L.T("Income deposits"), 20, bold: true);
+        title.AutomationId = "income-deposits-title";
+        title.VerticalOptions = LayoutOptions.Center;
+        var content = Stack(IncomeVisibility.WithEye(Info(title, L.T("Confirm the amount and bank date when your pay arrives.")), "deposits-visibility"));
+        Task Move(int delta) { select(month.AddMonths(delta)); return Task.CompletedTask; }
+        Button? editMonth = null;
+        if (showMonthEditor && rows.Count > 0)
+        {
+            editMonth = Button("", () => MonthlyIncomeEditor.Open(page, month, refresh));
+            editMonth.AutomationId = "edit-month-income";
+            editMonth.ImageSource = AppIcons.Source(AppIcons.Edit, Green, 16);
+            editMonth.ContentLayout = new(Microsoft.Maui.Controls.Button.ButtonContentLayout.ImagePosition.Right, 8);
+            editMonth.HorizontalOptions = LayoutOptions.Center;
+            editMonth.BackgroundColor = Colors.Transparent; editMonth.BorderWidth = 0;
+            editMonth.Padding = new Thickness(4, 0); editMonth.FontSize = 21; editMonth.TextColor = Ink;
+            SemanticProperties.SetDescription(editMonth, $"{L.Month(month)} · {L.T("Edit this month's income")}");
+            ToolTipProperties.SetText(editMonth, L.T("Edit this month's income"));
+        }
+        content.Add(PeriodNavigation(L.Month(month), month.Year > 1900 ? () => Move(-1) : null,
+            month.Year < 9998 ? () => Move(1) : null, captionButton: editMonth));
+        foreach (var item in rows)
+        {
+            deposits.TryGetValue(item.ItemId, out var deposit);
+            AddRow(item.ItemId, item.Name, item.Amount, item.ExpectedDay, deposit);
+        }
+        foreach (var deposit in deposits.Values.Where(r => rows.All(i => i.ItemId != r.ItemId)))
+            AddRow(deposit.ItemId, deposit.Name, deposit.Amount, null, deposit);
+        if (rows.Count == 0 && deposits.Count == 0) content.Add(Text(L.T("No income for this month."), 14, Muted));
+        return Card(content);
+
+        void AddRow(Guid id, string name, decimal planned, int? day, IncomeReceipt? receipt)
+        {
+            var status = receipt is not null ? L.F($"Received on {L.Date(receipt.ReceivedOn)}")
+                : day.HasValue ? L.F($"Expected around {L.Date(PaydayPlanning.OnDay(month, day.Value))}") : L.T("Awaiting confirmation");
+            if (receipt == null && day.HasValue && PaydayPlanning.OnDay(month, day.Value) <= DateOnly.FromDateTime(DateTime.Today))
+                status += " · " + L.T("Awaiting confirmation");
+            if (profile.SpendingCycle.SalaryId == id && (receipt != null || day.HasValue))
+            {
+                var funded = receipt == null ? SpendingPeriod.FundedMonth(month, day!.Value) : SpendingPeriod.SalaryMonth(profile, receipt);
+                status += " · " + L.F($"Funds {L.Month(funded)}");
+            }
+            var edit = Button(L.T(receipt is null ? "Confirm deposit" : "Edit deposit"),
+                () => Edit(page, id, month, name, planned, receipt, refresh), receipt is null);
+            edit.AutomationId = $"income-deposit-{id:N}";
+            edit.VerticalOptions = LayoutOptions.Center;
+            var details = Stack(IncomeVisibility.Protect(Text($"{name} · {L.Money(receipt?.Amount ?? planned)}", 17, bold: true), $"{name} · {IncomeVisibility.Mask}"),
+                Text(status, 14, Muted));
+            details.Spacing = 3;
+            details.VerticalOptions = LayoutOptions.Center;
+            var row = Columns(220, details, edit);
+            row.SizeChanged += (_, _) => edit.HorizontalOptions = row.ColumnDefinitions.Count == 1 ? LayoutOptions.Fill : LayoutOptions.End;
+            content.Add(new BoxView { HeightRequest = 1, Color = Line });
+            content.Add(row);
+        }
+    }
+
+    internal static async Task Edit(ContentPage owner, Guid id, DateOnly month, string name, decimal planned,
+        IncomeReceipt? receipt, Action refresh)
+    {
+        var form = new FinanceFormPage(L.T(receipt is null ? "Confirm deposit" : "Edit deposit"));
+        var amount = Entry("", Amount(receipt?.Amount ?? planned), true);
+        amount.AutomationId = "deposit-amount";
+        var today = DateTime.Today;
+        var when = new DatePicker { MaximumDate = today, Format = L.Current.DateFormat,
+            Date = receipt?.ReceivedOn.ToDateTime(TimeOnly.MinValue) ?? today, AutomationId = "deposit-date" };
+        form.Form.Add(Text($"{name} · {L.Month(month)}", 20, bold: true));
+        form.Form.Add(Field(L.F($"Amount received ({L.Currency})"), IncomeVisibility.IncomeInput(amount, "deposit-visibility")));
+        form.Form.Add(Field(L.T("Date received"), when));
+        var store = PersonalFinances.Instance;
+        async Task Close() { await form.Navigation.PopModalAsync(); refresh(); }
+        form.Finish(async () => {
+            if (!when.Date.HasValue) throw new ArgumentException(L.T("Choose today or an earlier deposit date."));
+            store.SetIncomeReceipt(id, month, receipt, ReadMoney(amount, "deposit", false), DateOnly.FromDateTime(when.Date.Value));
+            await Close();
+        }, L.T(receipt is null ? "Confirm deposit" : "Save"));
+        if (receipt is not null) form.Form.Add(Button(L.T("Undo confirmation"), async () => {
+            if (!await form.DisplayAlertAsync(L.T("Undo confirmation"), L.T("Remove this deposit from your account balance?"), L.T("Undo"), L.T("Cancel"))) return;
+            store.SetIncomeReceipt(id, month, receipt, null, default); await Close();
+        }));
+        await owner.Navigation.PushModalAsync(new NavigationPage(form));
+    }
+}

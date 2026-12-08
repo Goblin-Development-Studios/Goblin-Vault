@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             xmlns:views="clr-namespace:Goblin_Vault.Views"
+             x:Class="Goblin_Vault.Views.GoalsPage"
+             x:Name="PageRoot"
+             x:DataType="viewModels:GoalsViewModel"
+             Title="Goals">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Goals"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+            <Label Text="{Binding GoalSummary}"
+                   TextColor="{StaticResource Gray500}" />
+            <Label Text="{Binding HealthSummary}"
+                   TextColor="{StaticResource Gray600}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="{Binding EditorTitle}"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="10">
+                        <Entry Text="{Binding GoalCode}"
+                               Placeholder="Goal code" />
+                        <Entry Grid.Column="1"
+                               Text="{Binding GoalType}"
+                               Placeholder="Goal type" />
+                    </Grid>
+
+                    <Entry Text="{Binding Name}"
+                           Placeholder="Name" />
+
+                    <Grid RowDefinitions="Auto,Auto"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="10"
+                          RowSpacing="10">
+                        <Entry Grid.ColumnSpan="2"
+                               Text="{Binding TargetText}"
+                               Placeholder="Target CHF"
+                               Keyboard="Numeric" />
+                        <Entry Grid.Row="1"
+                               Text="{Binding FundedText}"
+                               Placeholder="Funded CHF"
+                               Keyboard="Numeric" />
+                        <Entry Grid.Row="1"
+                               Grid.Column="1"
+                               Text="{Binding OpenText}"
+                               Placeholder="Open CHF"
+                               Keyboard="Numeric" />
+                    </Grid>
+
+                    <Entry Text="{Binding DueDateText}"
+                           Placeholder="Due date yyyy-MM-dd" />
+
+                    <Editor Text="{Binding Notes}"
+                            Placeholder="Notes"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="70" />
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="10">
+                        <Button Text="Save"
+                                Command="{Binding SaveGoalCommand}" />
+                        <Button Grid.Column="1"
+                                Text="New"
+                                Command="{Binding NewGoalCommand}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="10">
+                        <Button Text="Pull Cloud"
+                                Command="{Binding PullGoalsCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                        <Button Grid.Column="1"
+                                Text="Push Cloud"
+                                Command="{Binding PushGoalsCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+
+                    <Label Text="{Binding Feedback}"
+                           IsVisible="{Binding HasFeedback}"
+                           TextColor="{StaticResource Primary}" />
+
+                    <Label Text="{Binding SyncStatus}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+
+                    <Button Text="{Binding StorageDetailsButtonText}"
+                            Command="{Binding ToggleStorageDetailsCommand}"
+                            BackgroundColor="{StaticResource Gray600}" />
+
+                    <VerticalStackLayout IsVisible="{Binding ShowStorageDetails}"
+                                         Spacing="4">
+                        <Label Text="{Binding StorePath}"
+                               FontSize="12"
+                               LineBreakMode="WordWrap"
+                               TextColor="{StaticResource Gray500}" />
+
+                        <Label Text="{Binding MovementStorePath}"
+                               FontSize="12"
+                               LineBreakMode="WordWrap"
+                               TextColor="{StaticResource Gray500}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Funding Movement"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <Picker Title="Goal"
+                            ItemsSource="{Binding SavingsGoals}"
+                            ItemDisplayBinding="{Binding Name, x:DataType=models:SavingsGoal}"
+                            SelectedItem="{Binding SelectedMovementGoal}" />
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="10">
+                        <Entry Text="{Binding MovementDateText}"
+                               Placeholder="Date yyyy-MM-dd" />
+                        <Entry Grid.Column="1"
+                               Text="{Binding MovementAmountText}"
+                               Placeholder="+ deposit / - withdrawal"
+                               Keyboard="Numeric" />
+                    </Grid>
+
+                    <Editor Text="{Binding MovementNotes}"
+                            Placeholder="Movement notes"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="58" />
+
+                    <Button Text="Add Movement"
+                            Command="{Binding AddMovementCommand}"
+                            IsEnabled="{Binding CanAddMovement}" />
+
+                    <Label Text="{Binding ApprovedTransactionSummary}"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <Label Text="{Binding EmptyApprovedTransactionsMessage}"
+                           IsVisible="{Binding HasNoApprovedTransactions}"
+                           TextColor="{StaticResource Gray500}" />
+
+                    <Picker Title="Approved transaction"
+                            ItemsSource="{Binding ApprovedTransactions}"
+                            ItemDisplayBinding="{Binding GoalFundingDisplay, x:DataType=models:Transaction}"
+                            SelectedItem="{Binding SelectedApprovedTransaction}"
+                            IsVisible="{Binding HasApprovedTransactions}" />
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="10"
+                          IsVisible="{Binding HasApprovedTransactions}">
+                        <Entry Text="{Binding LinkedTransactionAmountText}"
+                               Placeholder="Movement amount CHF"
+                               Keyboard="Numeric" />
+                        <Button Grid.Column="1"
+                                Text="Link"
+                                Command="{Binding LinkTransactionCommand}"
+                                IsEnabled="{Binding CanLinkTransaction}" />
+                    </Grid>
+
+                    <Editor Text="{Binding LinkedTransactionNotes}"
+                            Placeholder="Link notes"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="58"
+                            IsVisible="{Binding HasApprovedTransactions}" />
+
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="{Binding MovementSummary}"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="{Binding EmptyMovementsMessage}"
+                   IsVisible="{Binding HasNoMovements}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding Movements}"
+                            IsVisible="{Binding HasMovements}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:SavingsGoalMovement">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding GoalDisplay}"
+                                           FontAttributes="Bold" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding AmountDisplay}"
+                                           TextColor="{StaticResource Primary}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding DateDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding DirectionDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray600}" />
+                                </Grid>
+                                <Label Text="{Binding SourceDisplay}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Label Text="{Binding NotesDisplay}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Button Text="Delete Movement"
+                                        Command="{Binding ViewModel.DeleteMovementCommand, Source={x:Reference PageRoot}, x:DataType=views:GoalsPage}"
+                                        CommandParameter="{Binding .}"
+                                        BackgroundColor="{StaticResource Magenta}" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Label Text="Savings Goals"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="{Binding EmptyGoalsMessage}"
+                   IsVisible="{Binding HasNoGoals}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding SavingsGoals}"
+                            IsVisible="{Binding HasGoals}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:SavingsGoal">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding Name}"
+                                           FontAttributes="Bold" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding GoalCode}"
+                                           TextColor="{StaticResource Gray500}" />
+                                </Grid>
+                                <ProgressBar Progress="{Binding ProgressRatio}" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding ProgressDetail}"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding ProgressDisplay}"
+                                           TextColor="{StaticResource Primary}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding DueMonth}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding StatusDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray600}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*"
+                                      ColumnSpacing="10">
+                                    <Button Text="Edit"
+                                            Command="{Binding ViewModel.EditGoalCommand, Source={x:Reference PageRoot}, x:DataType=views:GoalsPage}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="1"
+                                            Text="Delete"
+                                            Command="{Binding ViewModel.DeleteGoalCommand, Source={x:Reference PageRoot}, x:DataType=views:GoalsPage}"
+                                            CommandParameter="{Binding .}"
+                                            BackgroundColor="{StaticResource Magenta}" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

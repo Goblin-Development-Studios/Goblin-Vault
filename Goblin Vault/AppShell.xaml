@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<Shell
-    x:Class="Goblin_Vault.AppShell"
-    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:local="clr-namespace:Goblin_Vault"
-    Shell.FlyoutBehavior="Disabled"
-    Title="Goblin_Vault">
-
-    <ShellContent
-        Title="Home"
-        ContentTemplate="{DataTemplate local:MainPage}"
-        Route="MainPage" />
-
+<Shell x:Class="Goblin_Vault.AppShell"
+       xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:views="clr-namespace:Goblin_Vault.Views"
+       Shell.FlyoutBehavior="Disabled" Shell.TabBarIsVisible="False" Title="Goblin Vault"
+       Shell.BackgroundColor="#F4F6F1" Shell.ForegroundColor="#172B26"
+       Shell.TitleColor="#172B26" Shell.TabBarBackgroundColor="#FFFFFF"
+       Shell.TabBarForegroundColor="#17634C" Shell.TabBarUnselectedColor="#62756D">
+    <!-- Independent destinations. FinancePage supplies navigation that also works
+         from settings, without assigning settings to the previously selected tab. -->
+        <ShellContent Title="Home" ContentTemplate="{DataTemplate views:OverviewPage}" Route="home" />
+        <ShellContent Title="Expenses" ContentTemplate="{DataTemplate views:ExpensesPage}" Route="expenses" />
+        <ShellContent Title="Year" ContentTemplate="{DataTemplate views:YearOverviewPage}" Route="year" />
+        <ShellContent Title="Payments" ContentTemplate="{DataTemplate views:PaymentsPage}" Route="payments" />
+        <ShellContent Title="Capital" ContentTemplate="{DataTemplate views:CapitalPage}" Route="capital" />
+        <ShellContent Title="Savings" ContentTemplate="{DataTemplate views:SavingsPage}" Route="savings" />
 </Shell>

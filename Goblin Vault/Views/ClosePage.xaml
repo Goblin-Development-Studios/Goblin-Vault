@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             x:Class="Goblin_Vault.Views.ClosePage"
+             x:DataType="viewModels:ChecksViewModel"
+             Title="Close">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Monthly Close"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16"
+                    BackgroundColor="{StaticResource Secondary}">
+                <Grid ColumnDefinitions="*,Auto"
+                      RowDefinitions="Auto,Auto,Auto"
+                      ColumnSpacing="12"
+                      RowSpacing="4">
+                    <Label Text="Close readiness"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+                    <Label Grid.Row="1"
+                           Text="{Binding Readiness}"
+                           FontAttributes="Bold"
+                           FontSize="22"
+                           TextColor="{StaticResource MidnightBlue}" />
+                    <Label Grid.Row="2"
+                           Text="{Binding PeriodLabel}"
+                           TextColor="{StaticResource Gray600}" />
+                    <VerticalStackLayout Grid.Column="1"
+                                         Grid.RowSpan="3"
+                                         Spacing="4"
+                                         HorizontalOptions="End"
+                                         VerticalOptions="Center">
+                        <Label Text="{Binding OpenSignalSummary}"
+                               FontAttributes="Bold"
+                               HorizontalTextAlignment="End"
+                               TextColor="{StaticResource Primary}" />
+                        <Label Text="{Binding NextCloseDue}"
+                               HorizontalTextAlignment="End"
+                               TextColor="{StaticResource Gray600}" />
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Close Action"
+                           FontAttributes="Bold" />
+                    <Label Text="{Binding CloseGuidance}"
+                           TextColor="{StaticResource Gray600}" />
+                    <Editor Text="{Binding CloseNotes}"
+                            Placeholder="Close notes"
+                            AutoSize="TextChanges"
+                            MinimumHeightRequest="80" />
+                    <Button Text="{Binding CloseActionLabel}"
+                            Command="{Binding CloseMonthCommand}" />
+                    <Label Text="{Binding CloseFeedback}"
+                           IsVisible="{Binding HasCloseFeedback}"
+                           TextColor="{StaticResource Primary}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="Close Signals"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="{Binding EmptyChecksMessage}"
+                   IsVisible="{Binding HasNoChecks}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding Checks}"
+                            IsVisible="{Binding HasChecks}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:CheckResult">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                                <Label Text="{Binding Definition.Name}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding StatusLabel}"
+                                       TextColor="{StaticResource Magenta}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding WhereToFix}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding CountDisplay}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="2"
+                                       Grid.ColumnSpan="2"
+                                       Text="{Binding Definition.FixHint}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Grid ColumnDefinitions="*,Auto"
+                  ColumnSpacing="10">
+                <Label Text="Close Log"
+                       FontAttributes="Bold"
+                       FontSize="18" />
+                <Label Grid.Column="1"
+                       Text="{Binding CloseLogSummary}"
+                       TextColor="{StaticResource Gray500}"
+                       VerticalOptions="Center" />
+            </Grid>
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="8">
+                        <Button Text="Pull Cloud"
+                                Command="{Binding PullCloseLogCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}" />
+                        <Button Grid.Column="1"
+                                Text="Push Cloud"
+                                Command="{Binding PushCloseLogCommand}"
+                                IsEnabled="{Binding CanRunCloudSync}"
+                                BackgroundColor="{StaticResource Tertiary}" />
+                    </Grid>
+                    <Label Text="{Binding CloseLogSyncStatus}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="No close entries yet"
+                   IsVisible="{Binding HasNoCloseLog}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding CloseLog}"
+                            IsVisible="{Binding HasCloseLog}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:CloseLogEntry">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto"
+                                  RowDefinitions="Auto,Auto,Auto,Auto"
+                                  RowSpacing="4">
+                                <Label Text="{Binding PeriodLabel}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding DecisionDisplay}"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource Primary}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding ClosedAtDisplay}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding OpenCheckDisplay}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="2"
+                                       Grid.ColumnSpan="2"
+                                       Text="{Binding ClosedBy}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Label Grid.Row="3"
+                                       Grid.ColumnSpan="2"
+                                       Text="{Binding NotesDisplay}"
+                                       TextColor="{StaticResource Gray600}"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

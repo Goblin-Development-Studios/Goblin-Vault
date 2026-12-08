@@ -1,1 +1,47 @@
+<p align="center"><img src="Goblin%20Vault/Resources/Images/goblin_vault_logo.png" alt="The Goblin Vault mascot guarding a vault" width="128"></p>
+
 # Goblin Vault
+
+Goblin Vault is a personal finance app for Android and Windows from **Goblin Development Studios**. It started with a spreadsheet and one everyday question. *After the bills, how much can I spend until payday?*
+
+[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.23/goblin_vault_0.9.23.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.23)
+
+## A payday-to-payday view
+
+| If you want to… | Open |
+| --- | --- |
+| See what you can spend | **Home** shows how much remains in your spending period after confirmed income, spending and reserved costs. Choose when your period starts, including the day your salary arrives. |
+| Record a shopping trip | **Expenses** lets you scan a receipt or enter it yourself. A single receipt can split groceries, snacks and household items across categories. You can also record a repayment or repeat a purchase on selected days. |
+| Put money aside for a bill | **Payments** lets you choose a reserve account and track each transfer. **Savings** tracks progress toward a goal. |
+| See what you own | **Capital** brings together bank balances, broker cash, holdings and physical assets. Tap a chart slice to open it, or refresh market-linked prices from the total. |
+| Compare periods | **Year** shows income, fixed costs, everyday spending and what remained at the end of each period. |
+
+Budgets are optional. Add one to an everyday account when you want a limit for categories such as lunch or groceries. The in-app **Getting started** walkthrough lets you try the controls and skip steps. The interface is available in English, German and Italian.
+
+## Install the Android beta
+
+1. On your phone, download the APK from the release link above.
+2. Open it. If Goblin Vault is already installed, choose **Update** to retain your local app data. Android may ask you to allow installation from the app you opened the APK with.
+3. Sign in and open **Getting started** from Settings. You can begin with just your everyday account and one expense.
+
+## Receipts and privacy
+
+Review the detected shop, items and total before saving a scan. Personal corrections help the scanner recognize the same wording the next time. Under **Settings → Account → Help improve the scanner**, you can also share counts and votes on common recognition mistakes. Receipt photos, product names, shops and prices stay out of that shared feedback. Your choice is remembered for that account on that device.
+
+Goblin Vault encrypts financial record values on the device before syncing them to Firebase. Field names, record counts and update activity are visible to the service. The app also keeps local working files so you can enter expenses offline.
+
+## Build from source
+
+Use the .NET 10 SDK and the .NET MAUI workload for your target platform. Configure your Firebase client to sign in from a source build. [Firebase setup](docs/account-setup.md)
+
+```powershell
+dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android
+dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-windows10.0.19041.0
+dotnet run --project tests/FinanceChecks/FinanceChecks.csproj
+```
+
+## How it’s made
+
+Goblin Vault is **vibe coded**. Goblin Development Studios builds it with AI coding assistance, then tests changes against everyday budgeting scenarios and feedback from beta testers. If you find a bug, include the app version and the steps that reproduce it. Use made-up amounts or a redacted screenshot when reporting finance or receipt issues. [Report an issue](https://github.com/Goblin-Development-Studios/Goblin-Vault/issues)
+
+[MIT license](LICENSE.txt)

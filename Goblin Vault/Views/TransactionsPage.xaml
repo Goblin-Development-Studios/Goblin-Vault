@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             xmlns:views="clr-namespace:Goblin_Vault.Views"
+             x:Class="Goblin_Vault.Views.TransactionsPage"
+             x:Name="PageRoot"
+             x:DataType="viewModels:TransactionsViewModel"
+             Title="Transactions">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Transactions"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+            <Label Text="Workbook-derived rows plus manual drafts"
+                   TextColor="{StaticResource Gray500}" />
+
+            <SearchBar Text="{Binding SearchText}"
+                       Placeholder="Search description, merchant, category" />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Picker ItemsSource="{Binding StatusFilters}"
+                        SelectedItem="{Binding SelectedStatusFilter}"
+                        Title="Status" />
+                <Picker Grid.Column="1"
+                        ItemsSource="{Binding CategoryFilters}"
+                        SelectedItem="{Binding SelectedCategoryFilter}"
+                        Title="Category" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto"
+                  ColumnSpacing="10">
+                <Label Text="{Binding FilterSummary}"
+                       VerticalOptions="Center"
+                       TextColor="{StaticResource Gray500}" />
+                <Button Grid.Column="1"
+                        Text="Clear"
+                        Padding="10,6"
+                        IsVisible="{Binding IsFiltering}"
+                        Command="{Binding ClearFiltersCommand}" />
+            </Grid>
+
+            <Label Text="{Binding ReviewFeedback}"
+                   IsVisible="{Binding HasReviewFeedback}"
+                   TextColor="{StaticResource Primary}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="16"
+                    IsVisible="{Binding IsEditing}"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="Edit Transaction"
+                           FontAttributes="Bold"
+                           FontSize="18"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <DatePicker Date="{Binding EditDate}" />
+
+                    <Entry Text="{Binding EditDescription}"
+                           Placeholder="Description" />
+
+                    <Entry Text="{Binding EditMerchant}"
+                           Placeholder="Merchant" />
+
+                    <Entry Text="{Binding EditAmountText}"
+                           Placeholder="Amount CHF"
+                           Keyboard="Numeric" />
+
+                    <Picker ItemsSource="{Binding Categories}"
+                            ItemDisplayBinding="{Binding Name, x:DataType=models:Category}"
+                            SelectedItem="{Binding EditSelectedCategory}"
+                            Title="Category" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="Save"
+                                Command="{Binding SaveEditCommand}" />
+                        <Button Grid.Column="1"
+                                Text="Cancel"
+                                Command="{Binding CancelEditCommand}"
+                                BackgroundColor="{StaticResource Gray600}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="{Binding EmptyFilterMessage}"
+                   IsVisible="{Binding HasNoFilteredTransactions}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding FilteredTransactions}"
+                            IsVisible="{Binding HasFilteredTransactions}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:Transaction">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                                <Label Text="{Binding DateDisplay}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding StatusLabel}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Primary}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding Description}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding AmountDisplay}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Row="2"
+                                       Text="{Binding Merchant}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="2"
+                                       Grid.Column="1"
+                                       Text="{Binding CategoryName}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                                <Grid Grid.Row="3"
+                                      Grid.ColumnSpan="2"
+                                      RowDefinitions="Auto,Auto"
+                                      ColumnDefinitions="*,*,*"
+                                      ColumnSpacing="6"
+                                      RowSpacing="6"
+                                      Margin="0,8,0,0">
+                                    <Button Text="Edit"
+                                            FontSize="12"
+                                            Padding="8,6"
+                                            Command="{Binding ViewModel.EditCommand, Source={x:Reference PageRoot}, x:DataType=views:TransactionsPage}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="1"
+                                            Text="Approve"
+                                            FontSize="12"
+                                            Padding="8,6"
+                                            Command="{Binding ViewModel.ApproveCommand, Source={x:Reference PageRoot}, x:DataType=views:TransactionsPage}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="2"
+                                            Text="Review"
+                                            FontSize="12"
+                                            Padding="8,6"
+                                            BackgroundColor="{StaticResource Tertiary}"
+                                            Command="{Binding ViewModel.ReviewCommand, Source={x:Reference PageRoot}, x:DataType=views:TransactionsPage}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Row="1"
+                                            Text="Exclude"
+                                            FontSize="12"
+                                            Padding="8,6"
+                                            BackgroundColor="{StaticResource Gray600}"
+                                            Command="{Binding ViewModel.ExcludeCommand, Source={x:Reference PageRoot}, x:DataType=views:TransactionsPage}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Row="1"
+                                            Grid.Column="1"
+                                            Grid.ColumnSpan="2"
+                                            Text="Delete"
+                                            FontSize="12"
+                                            Padding="8,6"
+                                            BackgroundColor="{StaticResource Magenta}"
+                                            Command="{Binding ViewModel.DeleteCommand, Source={x:Reference PageRoot}, x:DataType=views:TransactionsPage}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

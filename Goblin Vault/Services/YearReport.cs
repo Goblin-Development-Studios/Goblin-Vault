@@ -1,0 +1,177 @@
+using Goblin_Vault.Models;
+using static Goblin_Vault.Services.PersonalFinanceMath;
+
+namespace Goblin_Vault.Services;
+
+public sealed record YearReportRow(string Label, decimal?[] Values, bool IsTotal = false, bool IsSection = false, bool IsBuiltIn = false)
+{
+    public decimal Total => Values.Sum(v => v ?? 0);
+    public string DisplayLabel => IsTotal || IsSection || IsBuiltIn ? L.T(Label) : Label;
+    public bool IsMonthlyPayment { get; init; }
+    public Guid? FixedCostId { get; init; }
+    public Guid? IncomeId { get; init; }
+    public DateOnly?[]? SourceMonths { get; init; }
+    public IncomeReceipt?[]? Deposits { get; init; }
+    public bool[]? IncomeAdjusted { get; init; }
+    public bool[]? FixedCostAdjusted { get; init; }
+    public bool?[]? Paid { get; init; }
+    public bool IsSavingAllocation { get; init; }
+}
+
+public sealed record WorksheetMonth(decimal Income, decimal Everyday, decimal Commitments)
+{
+    public decimal TotalAllocated => Everyday + Commitments;
+    public decimal Remaining => Income - TotalAllocated;
+
+    // The workbook's comparison column divides the change by the current month's value.
+    public static decimal? ComparisonRate(decimal current, decimal previous) =>
+        current > 0 && previous > 0 ? (current - previous) / current : null;
+}
+
+public static class YearReport
+{
+    public static IReadOnlyDictionary<DateOnly, WorksheetMonth> MonthEnds(FinanceProfileStore store, PaymentBook book,
+        IEnumerable<Transaction> transactions, int year)
+    {
+        var january = new DateOnly(year, 1, 1);
+        var start = january.AddMonths(-1);
+        var end = january.AddYears(1);
+        var ledger = new ExpensePeriodLedger(store.Profile);
+        var byMonth = transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved && FundBalances.UsesPeriodMoney(store.Profile, t.AccountId)).ToLookup(ledger.MonthFor);
+        var income = ledger.Income(start, end.AddMonths(-1)).ToLookup(i => i.Period);
+        var moneyIn = store.Profile.IncomingPayments.Where(p => FundBalances.IsSpending(store.Profile, p.AccountId)).ToLookup(p => ledger.MonthForDate(p.Date));
+        var costs = ledger.FixedCosts(start, end.AddMonths(-1)).Where(i => FundBalances.IsSpending(store.Profile, i.Entry.AccountId)).ToLookup(i => i.Period);
+        var payments = ledger.Bills(book.ForPeriodMoney(store.Profile, transactions), start, end.AddMonths(-1)).ToLookup(b => b.SpendingPeriod);
+        var paidIds = book.History.Select(h => h.Id).ToHashSet();
+        var transfersByPeriod = ledger.Transfers(start, end.AddMonths(-1));
+        var setAsides = book.Plans.SelectMany(p => p.SetAsides).Where(s => FundBalances.IsSpending(store.Profile, s.From)).ToLookup(s => ledger.MonthForDate(s.Date), s => s.Amount);
+        var results = new Dictionary<DateOnly, WorksheetMonth>();
+        for (var month = start; month < end; month = month.AddMonths(1))
+        {
+            var entries = byMonth[month];
+            var amounts = store.ForMonth(month);
+            var bills = payments[month].Sum(b => b.Unfunded) + entries.Where(t => t.IsPlannedPayment && !paidIds.Contains(t.Id)).Sum(t => t.AmountChf);
+            var transfers = transfersByPeriod[month].Sum();
+            var commitments = costs[month].Sum(i => i.Entry.Amount) + bills + amounts.GoalSaving + transfers + setAsides[month].Sum();
+            if (bills != 0 || transfers != 0 || setAsides[month].Any() || amounts.GoalSaving != 0 || entries.Any()
+                || income[month].Any() || moneyIn[month].Any() || costs[month].Any()
+                || payments[month].Any())
+                results[month] = new(income[month].Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[month].Sum(p => p.Amount),
+                    entries.Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf), commitments);
+        }
+        return results;
+    }
+
+    public static IReadOnlyList<YearReportRow> Build(FinanceProfileStore store, PaymentBook book, IEnumerable<Transaction> transactions, int year)
+    {
+        var months = Enumerable.Range(1, 12).Select(m => new DateOnly(year, m, 1)).ToArray();
+        var ledger = new ExpensePeriodLedger(store.Profile);
+        var logged = transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved && ledger.MonthFor(t).Year == year).ToLookup(ledger.MonthFor);
+        var reservePayments = book.History.Where(h => h.Reserve != null).ToDictionary(h => h.Id, h => h.FromSavingsChf);
+        var bookedReserves = logged.SelectMany(m => m.Where(t => t.IsPlannedPayment && FundBalances.UsesPeriodMoney(store.Profile, t.AccountId))
+            .Select(t => (m.Key, Amount: reservePayments.GetValueOrDefault(t.Id)))).ToLookup(p => p.Key, p => p.Amount);
+        var incomes = ledger.Income(months[0], months[^1]).ToArray();
+        var costs = ledger.FixedCosts(months[0], months[^1]).ToArray();
+        var bills = ledger.Bills(book, months[0], months[^1]).ToLookup(b => b.DuePeriod);
+        var transfers = ledger.Transfers(months[0], months[^1]);
+        var setAsides = book.Plans.SelectMany(p => p.SetAsides).Where(s => FundBalances.IsSpending(store.Profile, s.From)).ToLookup(s => ledger.MonthForDate(s.Date), s => s.Amount);
+        var rows = new List<YearReportRow>();
+        void Section(string label) => rows.Add(new(label, new decimal?[12], IsSection: true));
+        void Add(string label, Func<DateOnly, decimal?> value, bool total = false, bool builtIn = false) => rows.Add(new(label, months.Select(value).ToArray(), total, IsBuiltIn: builtIn));
+        static IEnumerable<Dictionary<DateOnly,T>> Lines<T>(IEnumerable<T> entries, Func<T,DateOnly> period)
+        {
+            var groups = entries.GroupBy(period).Select(g => g.ToArray()).ToArray();
+            for (var i = 0; i < groups.Max(g => g.Length); i++)
+                yield return groups.Where(g => g.Length > i).Select(g => g[i]).ToDictionary(period);
+        }
+        Section("INCOME · defaults + monthly adjustments");
+        foreach (var item in incomes.GroupBy(i => i.Entry.ItemId))
+        {
+            foreach (var entries in Lines(item, i => i.Period))
+            {
+                Add(item.Last().Entry.Name, m => entries.TryGetValue(m, out var i) ? i.Deposit?.Amount ?? i.Entry.Amount : null);
+                rows[^1] = rows[^1] with { IncomeId = item.Key,
+                    SourceMonths = months.Select(m => entries.TryGetValue(m, out var i) ? (DateOnly?)i.Payroll : null).ToArray(),
+                    Deposits = months.Select(m => entries.GetValueOrDefault(m).Deposit).ToArray(),
+                    IncomeAdjusted = months.Select(m => entries.TryGetValue(m, out var i) && i.Entry.IsAdjusted).ToArray() };
+            }
+        }
+        var moneyIn = store.Profile.IncomingPayments.Where(p => FundBalances.IsSpending(store.Profile, p.AccountId)).ToLookup(p => ledger.MonthForDate(p.Date));
+        if (months.Any(m => moneyIn[m].Any()))
+            Add("Money received", m => moneyIn[m].Any() ? moneyIn[m].Sum(p => p.Amount) : null, builtIn: true);
+        decimal Income(DateOnly m) => incomes.Where(i => i.Period == m).Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[m].Sum(p => p.Amount);
+        Add("Total income", m => Income(m), true);
+        Section("FIXED COSTS · monthly payment checklist");
+        foreach (var item in costs.GroupBy(i => i.Entry.ItemId))
+        foreach (var entries in Lines(item, i => i.Period))
+        {
+            Add(item.Last().Entry.Name, m => entries.TryGetValue(m, out var i) ? i.Entry.Amount : null);
+            rows[^1] = rows[^1] with { FixedCostId = item.Key,
+                SourceMonths = months.Select(m => entries.TryGetValue(m, out var i) ? (DateOnly?)i.SourceMonth : null).ToArray(),
+                FixedCostAdjusted = months.Select(m => entries.TryGetValue(m, out var i) && i.Entry.IsAdjusted).ToArray(),
+                Paid = months.Select(m => entries.TryGetValue(m, out var i) ? (bool?)i.Paid : null).ToArray() };
+        }
+        decimal Fixed(DateOnly m) => costs.Where(i => i.Period == m).Sum(i => i.Entry.Amount);
+        Add("Total fixed costs", m => Fixed(m), true);
+        Add("Fixed costs still unpaid", m => costs.Where(i => i.Period == m && !i.Paid).Sum(i => i.Entry.Amount), builtIn: true);
+        Section("BILLS · by due month, paid + upcoming");
+        var billIds = book.Plans.Select(p => p.Id).Concat(book.History.Select(p => p.PlanId)).Distinct();
+        foreach (var id in billIds)
+        {
+            var plan = book.Plans.FirstOrDefault(p => p.Id == id);
+            var history = book.History.Where(p => p.PlanId == id).ToArray();
+            var name = plan?.Name ?? history.Last().Name;
+            Add(name, m => bills[m].Where(b => b.PlanId == id).Sum(b => b.Amount));
+            rows[^1] = rows[^1] with { IsMonthlyPayment = plan?.RepeatMonths == 1, Paid = months.Select(m => {
+                var due = bills[m].Where(b => b.PlanId == id);
+                return due.Any() ? (bool?)due.All(b => b.Paid) : null;
+            }).ToArray() };
+        }
+        Add("Total bills due", m => bills[m].Sum(b => b.Amount), true);
+        Section("EXPENSES · recorded spending");
+        var categorySpending = logged.SelectMany(month => month.Where(t => !t.IsPlannedPayment)
+            .SelectMany(ProductSpending.Groups).Select(p => (Month: month.Key, p.CategoryName, p.Amount))).ToArray();
+        foreach (var group in categorySpending.GroupBy(p => p.CategoryName).OrderBy(g => g.Key))
+            Add(group.Key, m => group.Where(p => p.Month == m).Sum(p => p.Amount));
+        Add("Everyday expenses", m => logged[m].Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf), true);
+        Add("Bills marked paid", m => logged[m].Where(t => t.IsPlannedPayment).Sum(t => t.AmountChf), builtIn: true);
+        Add("Total expenses logged", m => logged[m].Sum(t => t.AmountChf), true);
+        var savings = store.Profile.HistoricalSavings.Where(s => s.Month.Year == year).ToArray();
+        if (savings.Length > 0)
+        {
+            Section("SAVING SET-ASIDES · imported yearly plan");
+            foreach (var name in savings.Where(s => !s.IsTarget).Select(s => s.Name).Distinct())
+            {
+                var entries = savings.Where(s => !s.IsTarget && s.Name == name).ToArray();
+                Add(name, m => entries.Any(s => s.Month == m) ? entries.Where(s => s.Month == m).Sum(s => s.AmountChf) : null);
+                rows[^1] = rows[^1] with { IsSavingAllocation = true, Paid = months.Select(m => entries.Any(s => s.Month == m)
+                    ? (bool?)entries.Where(s => s.Month == m).All(s => s.WasSetAside) : null).ToArray() };
+            }
+            Add("Total planned set-asides", m => savings.Where(s => !s.IsTarget && s.Month == m).Sum(s => s.AmountChf), true);
+            Section("SAVING TARGETS · original workbook snapshot");
+            foreach (var target in savings.Where(s => s.IsTarget))
+            {
+                Add(target.Name, m => m == target.Month ? target.AmountChf : null);
+                Add(L.F($"{target.Name} · remaining in workbook"), m => m == target.Month ? target.OpenChf : null);
+            }
+        }
+        if (months.Any(m => transfers[m].Sum() != 0))
+            Add("Transfers from spending", m => transfers[m].Sum(), builtIn: true);
+        if (months.Any(m => setAsides[m].Any())) Add("Bill set-asides", m => setAsides[m].Sum(), builtIn: true);
+        Section("MONTHLY POSITION · based on recorded expenses");
+        decimal PeriodPosition(DateOnly m) => Income(m) - costs.Where(i => i.Period == m && FundBalances.IsSpending(store.Profile, i.Entry.AccountId)).Sum(i => i.Entry.Amount)
+            - logged[m].Where(t => FundBalances.UsesPeriodMoney(store.Profile, t.AccountId)).Sum(t => t.AmountChf)
+            + bookedReserves[m].Sum() - setAsides[m].Sum();
+        Add("Income − fixed costs − logged expenses", m => PeriodPosition(m), true);
+        if (months.Any(m => store.ForMonth(m).GoalSaving > 0 || transfers[m].Sum() != 0) || savings.Any(s => !s.IsTarget))
+            Add("After saving set-asides", m => PeriodPosition(m) - store.ForMonth(m).GoalSaving - transfers[m].Sum(), true);
+        if (months.Any(m => store.ForMonth(m).GoalSaving > 0 || store.ForMonth(m).OptionalBudget > 0))
+        {
+            Section("OPTIONAL PLANS");
+            Add("Goal-saving plan", m => store.ForMonth(m).GoalSaving, builtIn: true);
+            Add("Everyday spending budget", m => store.ForMonth(m).OptionalBudget > 0 ? store.ForMonth(m).OptionalBudget : null, builtIn: true);
+        }
+        return rows;
+    }
+
+}

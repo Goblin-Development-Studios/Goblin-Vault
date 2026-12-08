@@ -1,0 +1,11 @@
+Generated using the built-in image_gen tool on 2026-10-14, with transparent_background=true.
+Master asset: Goblin Vault/Resources/Images/goblin_vault_logo.png
+
+Use case: logo-brand
+Asset type: production logo and launcher icon for Goblin Vault, a personal expense-tracking app for Android and Windows.
+Primary request: a goblin in front of a vault, in pixel art.
+Subject: one distinctive green goblin with big pointed ears and a mischievous but friendly expression, shown from the waist up, clearly standing IN FRONT OF a sturdy circular steel bank-vault door. The goblin is the dominant foreground silhouette; the vault behind it remains recognizable through its thick rim and a visible locking-wheel detail. A simple brown vest suits the goblin.
+Style/medium: authentic crisp 16-bit pixel art, deliberately chunky square pixels, compact limited palette, stepped outlines, flat pixel clusters and restrained pixel shading. Strong readable silhouette at app-icon sizes. No smooth vector curves, painted texture, gradients, blur, or 3D render.
+Composition: one centered, compact, roughly square emblem, with the entire goblin and vault silhouette inside the central 80% of the square canvas. Transparent negative space around it. No rectangular scene backdrop or baked-in rounded-square tile. Keep all identifying details away from the edges so Android circle/squircle masks are safe.
+Color palette: goblin greens, charcoal outlines, cool gray steel, restrained warm brown accents; sufficient separation to read on both a pale cream background and a dark forest-green icon tile.
+Constraints: exactly one goblin and one vault. No text, letters, numbers, logo mockups, watermark, extra characters or decorative clutter. Genuine transparent background.

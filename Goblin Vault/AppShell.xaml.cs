@@ -1,10 +1,52 @@
-﻿namespace Goblin_Vault
+namespace Goblin_Vault;
+
+public partial class AppShell : Shell
 {
-    public partial class AppShell : Shell
+    private readonly SemaphoreSlim _navigationGate = new(1, 1);
+    public AppShell()
     {
-        public AppShell()
+        InitializeComponent();
+        RefreshTitles();
+        Services.L.Changed += OnLanguageChanged;
+        HandlerChanged += (_, _) => { if (Handler is null) Services.L.Changed -= OnLanguageChanged; };
+        Routing.RegisterRoute(Views.SettingsDirectoryPage.Route, typeof(Views.SettingsDirectoryPage));
+        Routing.RegisterRoute("income-settings", typeof(Views.IncomeSettingsPage));
+        Routing.RegisterRoute("spending-period", typeof(Views.SpendingPeriodPage));
+        Routing.RegisterRoute("fixed-cost-settings", typeof(Views.FixedCostSettingsPage));
+        Routing.RegisterRoute("optional-plans", typeof(Views.OptionalPlansPage));
+        Routing.RegisterRoute("regional-settings", typeof(Views.RegionalSettingsPage));
+        Routing.RegisterRoute("categories", typeof(Views.CategoriesPage));
+        Routing.RegisterRoute("account", typeof(Views.AccountPage));
+    }
+
+    public async Task OpenSectionAsync(string route)
+    {
+        await _navigationGate.WaitAsync();
+        try
         {
-            InitializeComponent();
+            await GoToAsync($"//{route}", false);
+            // Always return to the section root, including a tap on the section
+            // that was open before settings. Finish before opening another page.
+            if (Navigation.NavigationStack.Count > 1) await Navigation.PopToRootAsync(false);
+        }
+        finally { _navigationGate.Release(); }
+    }
+
+    internal async Task OpenSettingsAsync(string route)
+    {
+        await _navigationGate.WaitAsync();
+        try { await GoToAsync(route, false); }
+        finally { _navigationGate.Release(); }
+    }
+    private void OnLanguageChanged(object? sender, EventArgs args) => Dispatcher.Dispatch(RefreshTitles);
+    private void RefreshTitles()
+    {
+        var titles = new[] { "Home", "Expenses", "Year", "Payments", "Capital", "Savings" };
+        var tabs = Items.SelectMany(i => i.Items).ToArray();
+        for (var i = 0; i < tabs.Length && i < titles.Length; i++)
+        {
+            tabs[i].Title = Services.L.T(titles[i]);
+            foreach (var content in tabs[i].Items) content.Title = Services.L.T(titles[i]);
         }
     }
 }

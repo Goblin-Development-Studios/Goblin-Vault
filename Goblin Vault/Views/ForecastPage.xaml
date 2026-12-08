@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:Goblin_Vault.Models"
+             xmlns:viewModels="clr-namespace:Goblin_Vault.ViewModels"
+             x:Class="Goblin_Vault.Views.ForecastPage"
+             x:DataType="viewModels:ForecastViewModel"
+             Title="Forecast">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="16">
+            <Label Text="Forecast"
+                   FontAttributes="Bold"
+                   FontSize="26"
+                   TextColor="{StaticResource MidnightBlue}" />
+            <Label Text="{Binding ScenarioSummary}"
+                   TextColor="{StaticResource Gray500}" />
+            <Label Text="{Binding AssumptionSummary}"
+                   TextColor="{StaticResource Gray600}" />
+
+            <Border StrokeShape="RoundRectangle 8"
+                    Padding="14"
+                    BackgroundColor="{StaticResource Secondary}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Scenario Controls"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource MidnightBlue}" />
+
+                    <Grid ColumnDefinitions="*,*"
+                          ColumnSpacing="10">
+                        <Entry Text="{Binding StartMonthText}"
+                               Placeholder="Start month yyyy-MM" />
+                        <Picker Grid.Column="1"
+                                Title="Horizon"
+                                ItemsSource="{Binding HorizonOptions}"
+                                SelectedItem="{Binding SelectedHorizon}" />
+                    </Grid>
+
+                    <Picker Title="Scenario"
+                            ItemsSource="{Binding ScenarioPresets}"
+                            ItemDisplayBinding="{Binding Name, x:DataType=models:ForecastScenarioPreset}"
+                            SelectedItem="{Binding SelectedScenarioPreset}" />
+
+                    <Label Text="{Binding SelectedScenarioDetail}"
+                           TextColor="{StaticResource Gray600}" />
+
+                    <Label Text="{Binding SelectedScenarioAdjustmentDisplay}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray500}"
+                           LineBreakMode="WordWrap" />
+
+                    <Button Text="Refresh Scenario"
+                            Command="{Binding RefreshScenarioCommand}" />
+
+                    <Label Text="{Binding ForecastFeedback}"
+                           IsVisible="{Binding HasForecastFeedback}"
+                           TextColor="{StaticResource Primary}" />
+
+                    <Label Text="{Binding PlanSource}"
+                           FontSize="12"
+                           TextColor="{StaticResource Gray600}" />
+
+                    <Button Text="{Binding StorageDetailsButtonText}"
+                            Command="{Binding ToggleStorageDetailsCommand}"
+                            BackgroundColor="{StaticResource Gray600}" />
+
+                    <VerticalStackLayout IsVisible="{Binding ShowStorageDetails}"
+                                         Spacing="4">
+                        <Label Text="{Binding StorePath}"
+                               FontSize="12"
+                               LineBreakMode="WordWrap"
+                               TextColor="{StaticResource Gray500}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <VerticalStackLayout Spacing="10">
+                <Border StrokeShape="RoundRectangle 8"
+                        Padding="12">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Total Restgeld"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                        <Label Text="{Binding TotalProjectedRestgeldDisplay}"
+                               FontAttributes="Bold"
+                               FontSize="16"
+                               LineBreakMode="WordWrap" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border StrokeShape="RoundRectangle 8"
+                        Padding="12">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Cumulative"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                        <Label Text="{Binding FinalCumulativeRestgeldDisplay}"
+                               FontAttributes="Bold"
+                               FontSize="16"
+                               LineBreakMode="WordWrap" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border StrokeShape="RoundRectangle 8"
+                        Padding="12">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Risk"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray500}" />
+                        <Label Text="{Binding ShortfallSummary}"
+                               FontAttributes="Bold"
+                               FontSize="16"
+                               LineBreakMode="WordWrap" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+
+            <Grid ColumnDefinitions="*,Auto"
+                  ColumnSpacing="10">
+                <Label Text="Scenario Comparison"
+                       FontAttributes="Bold"
+                       FontSize="18" />
+                <Label Grid.Column="1"
+                       Text="{Binding ComparisonSummary}"
+                       TextColor="{StaticResource Gray500}"
+                       VerticalOptions="Center" />
+            </Grid>
+
+            <Label Text="No scenario comparisons yet"
+                   IsVisible="{Binding HasNoScenarioComparisons}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding ScenarioComparisons}"
+                            IsVisible="{Binding HasScenarioComparisons}">
+                <CollectionView.ItemsLayout>
+                    <GridItemsLayout Orientation="Vertical" Span="1" VerticalItemSpacing="10" HorizontalItemSpacing="10" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ForecastScenarioComparison">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Padding="14">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding Name}"
+                                           FontAttributes="Bold" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding ShortfallDisplay}"
+                                           TextColor="{StaticResource Primary}" />
+                                </Grid>
+
+                                <Label Text="{Binding Detail}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray600}"
+                                       LineBreakMode="WordWrap" />
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="Total Restgeld"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding TotalProjectedRestgeldDisplay}"
+                                           FontAttributes="Bold" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="Worst month"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding WorstMonthlyRestgeldDisplay}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="Final cumulative"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding FinalCumulativeRestgeldDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                </Grid>
+
+                                <Label Text="{Binding AdjustmentDisplay}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}"
+                                       LineBreakMode="WordWrap" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Grid ColumnDefinitions="*,Auto"
+                  ColumnSpacing="10">
+                <Label Text="Forecast Guardrails"
+                       FontAttributes="Bold"
+                       FontSize="18" />
+                <Label Grid.Column="1"
+                       Text="{Binding GuardrailSummary}"
+                       TextColor="{StaticResource Gray500}"
+                       VerticalOptions="Center" />
+            </Grid>
+
+            <Label Text="No forecast guardrails yet"
+                   IsVisible="{Binding HasNoForecastChecks}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding ForecastChecks}"
+                            IsVisible="{Binding HasForecastChecks}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:CheckResult">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <Grid ColumnDefinitions="*,Auto"
+                                  RowDefinitions="Auto,Auto,Auto"
+                                  RowSpacing="4">
+                                <Label Text="{Binding Definition.Name}"
+                                       FontAttributes="Bold" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding StatusLabel}"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource Primary}" />
+                                <Label Grid.Row="1"
+                                       Text="{Binding WhereToFix}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="1"
+                                       Grid.Column="1"
+                                       Text="{Binding CountDisplay}"
+                                       TextColor="{StaticResource Gray600}" />
+                                <Label Grid.Row="2"
+                                       Grid.ColumnSpan="2"
+                                       Text="{Binding Definition.FixHint}"
+                                       FontSize="12"
+                                       TextColor="{StaticResource Gray500}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Label Text="Monthly Projection"
+                   FontAttributes="Bold"
+                   FontSize="18" />
+
+            <Label Text="No forecast rows yet"
+                   IsVisible="{Binding HasNoRows}"
+                   TextColor="{StaticResource Gray500}" />
+
+            <CollectionView ItemsSource="{Binding ScenarioRows}"
+                            IsVisible="{Binding HasRows}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ForecastScenarioRow">
+                        <Border StrokeShape="RoundRectangle 8"
+                                Margin="0,0,0,10"
+                                Padding="14">
+                            <VerticalStackLayout Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding MonthDisplay}"
+                                           FontAttributes="Bold" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding StatusDisplay}"
+                                           TextColor="{StaticResource Primary}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="Projected Restgeld"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding ProjectedRestgeldDisplay}"
+                                           FontAttributes="Bold" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="Variable spend"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding ProjectedVariableSpendDisplay}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="Income / fixed / savings"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding ActiveAssumptionDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                </Grid>
+
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="{Binding IncomeDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Text="{Binding FixedCostsDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray600}" />
+                                    <Label Text="{Binding SavingsAllocationDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray600}" />
+                                </VerticalStackLayout>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding VariableSpendDeltaDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding CumulativeRestgeldDisplay}"
+                                           FontSize="12"
+                                           TextColor="{StaticResource Gray500}" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

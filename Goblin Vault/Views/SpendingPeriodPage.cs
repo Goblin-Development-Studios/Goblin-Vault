@@ -1,0 +1,49 @@
+using Goblin_Vault.Models;
+using Goblin_Vault.Services;
+using static Goblin_Vault.Views.FinanceUi;
+
+namespace Goblin_Vault.Views;
+
+public sealed class SpendingPeriodPage : FinancePage
+{
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        Prepare(this, L.T("Spending period"));
+        var store = PersonalFinances.Instance;
+        var settings = store.Profile.SpendingCycle;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var incomes = store.Profile.Items.Where(i => i.Kind == RecurringItemKind.Income &&
+            (i.At(today) is { Active: true } || i.Id == settings.SalaryId)).ToArray();
+        var mode = new Picker { ItemsSource = new[] { L.T("Calendar month"), L.T("On a day I choose"), L.T("When I confirm my salary") },
+            SelectedIndex = settings.SalaryId.HasValue ? 2 : settings.StartDay == 1 ? 0 : 1, AutomationId = "cycle-mode" };
+        var salary = new Picker { ItemsSource = incomes.Select(i => i.At(today)?.Name ?? i.Revisions.Last().Name).ToArray(),
+            SelectedIndex = settings.SalaryId is Guid id ? Array.FindIndex(incomes, i => i.Id == id) : incomes.Length == 1 ? 0 : -1,
+            AutomationId = "cycle-salary" };
+        var day = new Picker { ItemsSource = Enumerable.Range(1, 31).Select(d => d.ToString()).ToArray(), SelectedIndex = settings.StartDay - 1,
+            AutomationId = "cycle-day" };
+        var salaryField = Field(L.T("Salary that starts the period"), salary);
+        var dayField = Field(L.T("First day of each period"), day);
+        var info = Text("", 14, Muted);
+        void Update()
+        {
+            salaryField.IsVisible = mode.SelectedIndex == 2;
+            dayField.IsVisible = mode.SelectedIndex == 1;
+            info.IsVisible = mode.SelectedIndex == 2 && incomes.Length == 0;
+            info.Text = L.T("Add your recurring salary in Settings → Monthly planning → Income first.");
+        }
+        mode.SelectedIndexChanged += (_, _) => Update(); Update();
+        var body = Body();
+        AddInfoHeading(body, L.T("Spending period"), L.T("Home, Expenses and Year use the same spending periods."));
+        var accountingNote = L.T("A usual payday or start day on the 16th or later funds the following month. Confirmed salary periods start on the actual deposit date. Imported expenses keep their worksheet period.");
+        var modeLabel = Text(L.T("Start a new period"), 13, Ink, true);
+        body.Add(Card(Stack(Info(modeLabel, L.T("Confirm your salary on Home. Its bank date starts a new period. Other deposits add income to the open period.") + "\n\n" + L.T("In shorter months the last day is used.") + "\n\n" + accountingNote), mode), dayField, salaryField, info, Button(L.T("Save"), async () => {
+            if (mode.SelectedIndex == 2 && salary.SelectedIndex < 0) throw new ArgumentException(L.T("Choose a salary for this period."));
+            store.SaveSpendingCycle(new(mode.SelectedIndex == 1 ? day.SelectedIndex + 1 : 1,
+                mode.SelectedIndex == 2 ? incomes[salary.SelectedIndex].Id : null));
+            if (Parent is NavigationPage) await Navigation.PopAsync();
+            else await ((AppShell)Shell.Current).OpenSectionAsync("home");
+        }, true)));
+        PageBody = Scroll(body);
+    }
+}
