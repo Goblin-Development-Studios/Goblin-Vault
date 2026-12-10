@@ -48,9 +48,16 @@ public static class PersonalFinanceMath
         return BillBudget(book, start, end, transactions);
     }
 
-    public static decimal BillBudget(PaymentBook book, DateOnly start, DateOnly end, IEnumerable<Transaction>? transactions)
+    public static decimal BillBudget(PaymentBook book, DateOnly start, DateOnly end, IEnumerable<Transaction>? transactions) =>
+        BillBudget(book, start, end, transactions, plan => Occurrences(plan, start, end));
+
+    public static decimal BillBudget(PaymentBook book, SpendingPeriod period, IEnumerable<Transaction> transactions) =>
+        BillBudget(book, period.Start, period.End, transactions, period.UnpaidBills);
+
+    private static decimal BillBudget(PaymentBook book, DateOnly start, DateOnly end, IEnumerable<Transaction>? transactions,
+        Func<PaymentPlan, IEnumerable<PaymentOccurrence>> outstanding)
     {
-        var unpaid = book.Plans.Sum(p => Occurrences(p, start, end).Sum(o =>
+        var unpaid = book.Plans.Sum(p => outstanding(p).Sum(o =>
             Math.Max(0, o.AmountChf - (o.DueDate == p.NextDueDate ? p.Funded : 0))));
         var orphaned = (transactions ?? []).Where(t => t.IsPlannedPayment && t.ReviewStatus == ReviewStatus.Approved
             && book.History.All(h => h.Id != t.Id) && (t.DateIsMonthOnly ? PaydayPlanning.OnDay(t.Date, 31) : t.Date) >= start

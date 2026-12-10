@@ -4,8 +4,9 @@ using static Goblin_Vault.Views.FinanceUi;
 
 namespace Goblin_Vault.Views;
 
-internal sealed class ProductSpendingPage : VaultPage
+public sealed class ProductSpendingPage : FinancePage
 {
+    protected override string SectionRoute => "analytics";
     private DateOnly _month;
     private int _period;
     private string? _merchant, _category;
@@ -18,12 +19,10 @@ internal sealed class ProductSpendingPage : VaultPage
 
     private ExpensePeriodLedger _ledger = null!;
 
-    public ProductSpendingPage(DateOnly month)
+    public ProductSpendingPage()
     {
-        _month = new(month.Year, month.Month, 1);
-        RefreshWithAccount(this, Render);
-        Appearing += (_, _) => Render();
-        Render();
+        _month = SpendingPeriod.For(PersonalFinances.Instance.Profile, DateOnly.FromDateTime(DateTime.Today)).ReportMonth;
+        RefreshOnLedgerChanges(this, Render);
     }
 
     private IEnumerable<Transaction> Expenses() => FinanceWorkspaceService.Instance.Transactions
@@ -32,7 +31,7 @@ internal sealed class ProductSpendingPage : VaultPage
 
     private void Render()
     {
-        Prepare(this, L.T("Spending breakdown"));
+        Prepare(this, L.T("Analytics"));
         var body = Body();
         _ledger = new(PersonalFinances.Instance.Profile);
         var choices = new[] { L.T("Spending period"), L.T("Year"), L.T("All time") };
@@ -41,7 +40,8 @@ internal sealed class ProductSpendingPage : VaultPage
             if (period.SelectedIndex < 0 || _period == period.SelectedIndex) return;
             _period = period.SelectedIndex; _visible = 60; Render();
         };
-        var periodField = Field(L.T("Period"), period);
+        SemanticProperties.SetDescription(period, L.T("Period"));
+        var periodField = InputSurface.Wrap(period);
         body.Add(_period == 2 ? periodField : Columns(260, periodField,
             PeriodNavigation(PeriodLabel, () => Move(-1), () => Move(1), _period == 1)));
         if (_period == 0 && _ledger.DatesLabel(_month) is { Length: > 0 } dates) body.Add(Text(dates, 14, Muted));
@@ -88,17 +88,27 @@ internal sealed class ProductSpendingPage : VaultPage
             _filtersExpanded = !filterFields.IsVisible; updateFilters?.Invoke(); return Task.CompletedTask;
         });
         toggle.ImageSource = AppIcons.Source(AppIcons.Plans, Green);
-        var filterCard = Card(Actions(categoryMode, shopMode, toggle), filterFields);
+        var chartModes = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Auto) } };
+        categoryMode.Padding = shopMode.Padding = new Thickness(6, 8);
+        toggle.Padding = new Thickness(10, 8);
+        var filterCard = Card(chartModes, filterFields);
+        filterCard.Padding = new Thickness(10);
+        chartModes.Add(categoryMode); chartModes.Add(shopMode, 1); chartModes.Add(toggle, 2);
         updateFilters = () => {
             var count = (_merchant is null ? 0 : 1) + (_category is null ? 0 : 1) + (string.IsNullOrWhiteSpace(_search) ? 0 : 1);
             filterFields.IsVisible = _filtersExpanded ?? filterCard.Width >= 640;
             clear.IsVisible = count > 0;
-            toggle.Text = filterFields.IsVisible ? L.T("Hide filters") : count == 0 ? L.T("Filters") : L.F($"Filters ({count})");
+            var caption = filterFields.IsVisible ? L.T("Hide filters") : count == 0 ? L.T("Filters") : L.F($"Filters ({count})");
+            toggle.Text = filterCard.Width < 530 ? (count > 0 ? count.ToString() : "") : caption;
+            toggle.MinimumWidthRequest = 48;
+            toggle.BackgroundColor = filterFields.IsVisible ? Sage : Colors.White;
+            SemanticProperties.SetDescription(toggle, caption);
+            ToolTipProperties.SetText(toggle, caption);
         };
         filterCard.SizeChanged += (_, _) => updateFilters();
         updateFilters(); body.Add(filterCard);
         _list = Stack(); body.Add(_list);
-        SetSurface(Scroll(body)); RenderList();
+        PageBody = Scroll(body); RenderList();
     }
 
     private Task Move(int delta)
@@ -113,10 +123,12 @@ internal sealed class ProductSpendingPage : VaultPage
         IEnumerable<ProductPurchase> Purchases() => ProductSpending.Filter(Expenses(), _merchant, _category, _search);
         var purchasesInScope = Purchases().ToArray();
         var report = ProductSpending.BuildFiltered(purchasesInScope, _byProductGroup);
-        _list.Add(SpendingPie.Chart(this, Purchases, _byShop, _period == 2 ? L.T("All time") : PeriodLabel));
+        var chart = SpendingPie.Chart(this, Purchases, _byShop, _period == 2 ? L.T("All time") : PeriodLabel);
+        chart.AutomationId = "expense-category-chart";
+        _list.Add(chart);
         if (report.Unitemized.Count > 0)
-            _list.Add(Card(Info(Text(L.F($"Products not recorded: {L.Money(report.UnitemizedAmount)}"), 18, bold: true), L.T("These expenses count in your overall spending, but are missing from the product totals. Add product names to include them.")),
-                Button(L.T("Add missing products"), () => OpenDetails(null))));
+            _list.Add(Card(WithActions(Info(Text(L.F($"Products not recorded: {L.Money(report.UnitemizedAmount)}"), 18, bold: true), L.T("These expenses count in your overall spending, but are missing from the product totals. Add product names to include them.")),
+                Button(L.T("Add missing products"), () => OpenDetails(null)))));
         var grouping = new Switch { IsToggled = _byProductGroup };
         SemanticProperties.SetDescription(grouping, L.T("Group similar products"));
         grouping.Toggled += (_, e) => { _byProductGroup = e.Value; _visible = 60; RenderList(); };
@@ -130,8 +142,7 @@ internal sealed class ProductSpendingPage : VaultPage
             heading.Add(Text(product.Name, 18, bold: true));
             heading.Add(Text(L.Money(product.Amount), 18, Green, true), 1);
             var view = Button(L.T("View purchases"), () => OpenDetails(product.Key));
-            view.HorizontalOptions = LayoutOptions.Start;
-            _list.Add(Card(heading, Text(L.F($"{entries} purchase(s) · {shopCount} shop(s)"), 14, Muted), view));
+            _list.Add(Card(WithActions(Stack(heading, Text(L.F($"{entries} purchase(s) · {shopCount} shop(s)"), 14, Muted)), view)));
         }
         if (rows.Length == 0) _list.Add(Text(L.T("No products found for this period. Add a product when logging an expense, or update an older expense."), 14, Muted));
         if (rows.Length > _visible) _list.Add(Button(L.T("Show more"), () => { _visible += 60; RenderList(); return Task.CompletedTask; }));

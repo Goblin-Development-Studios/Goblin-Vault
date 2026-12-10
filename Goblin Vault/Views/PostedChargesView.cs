@@ -17,6 +17,8 @@ internal static class PostedChargesView
             {
                 if (!monthly.TryGetValue(paid.ItemId, out var cost) || !Matches(paid.ItemId, cost.Name)) continue;
                 var date = paid.PaidOn is DateOnly posted ? L.Date(posted) : L.Month(group.Key);
+                if (cost.BillsPreviousMonth) date = MonthlyFixedCostEditor.InvoiceDetails(cost, group.Key) +
+                    (paid.PaidOn.HasValue ? " · " + L.F($"Paid on {date}") : "");
                 charges.Add((paid.PaidOn ?? group.Key, date, cost.Name, cost.Amount, paid.AccountId));
             }
         }

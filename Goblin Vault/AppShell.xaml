@@ -9,10 +9,20 @@
        Shell.TabBarForegroundColor="#17634C" Shell.TabBarUnselectedColor="#62756D">
     <!-- Independent destinations. FinancePage supplies navigation that also works
          from settings, without assigning settings to the previously selected tab. -->
-        <ShellContent Title="Home" ContentTemplate="{DataTemplate views:OverviewPage}" Route="home" />
-        <ShellContent Title="Expenses" ContentTemplate="{DataTemplate views:ExpensesPage}" Route="expenses" />
-        <ShellContent Title="Year" ContentTemplate="{DataTemplate views:YearOverviewPage}" Route="year" />
-        <ShellContent Title="Payments" ContentTemplate="{DataTemplate views:PaymentsPage}" Route="payments" />
-        <ShellContent Title="Capital" ContentTemplate="{DataTemplate views:CapitalPage}" Route="capital" />
-        <ShellContent Title="Savings" ContentTemplate="{DataTemplate views:SavingsPage}" Route="savings" />
+    <ShellContent Title="Home" ContentTemplate="{DataTemplate views:OverviewPage}" Route="home" />
+    <ShellContent Title="Activity" ContentTemplate="{DataTemplate views:ActivityPage}" Route="activity" />
+    <ShellContent Title="Expenses" ContentTemplate="{DataTemplate views:ExpensesPage}" Route="expenses" />
+    <ShellContent Title="Money received" ContentTemplate="{DataTemplate views:ReceivedPage}" Route="received" />
+    <ShellContent Title="Owed to me" ContentTemplate="{DataTemplate views:SharesPage}" Route="owed" />
+    <ShellContent Title="Analytics" ContentTemplate="{DataTemplate views:ProductSpendingPage}" Route="analytics" />
+    <ShellContent Title="Month" ContentTemplate="{DataTemplate views:MonthReportPage}" Route="month" />
+    <ShellContent Title="Year" ContentTemplate="{DataTemplate views:YearOverviewPage}" Route="year" />
+    <ShellContent Title="Plans" ContentTemplate="{DataTemplate views:PaymentsPage}" Route="payments" />
+    <ShellContent Title="Fixed costs" ContentTemplate="{DataTemplate views:PlannedCostsPage}" Route="fixed" />
+    <ShellContent Title="Subscriptions" ContentTemplate="{DataTemplate views:SubscriptionsPage}" Route="subscriptions" />
+    <ShellContent Title="Recurring expenses" ContentTemplate="{DataTemplate views:RecurringExpensesPage}" Route="recurring" />
+    <ShellContent Title="Savings goals" ContentTemplate="{DataTemplate views:SavingsPage}" Route="savings" />
+    <ShellContent Title="Capital" ContentTemplate="{DataTemplate views:CapitalPage}" Route="capital" />
+    <ShellContent Title="Physical assets" ContentTemplate="{DataTemplate views:AssetsPage}" Route="assets" />
+    <ShellContent Title="Transfers" ContentTemplate="{DataTemplate views:TransfersPage}" Route="transfers" />
 </Shell>

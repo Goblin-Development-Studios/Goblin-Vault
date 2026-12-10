@@ -35,6 +35,7 @@ public sealed class AccountPage : FinancePage
         Prepare(this, L.T("Account"));
         var auth = FirebaseAuthService.Instance;
         var body = Body();
+        body.MaximumWidthRequest = 800;
         AddInfoHeading(body, L.T("Your account"), L.T("Sign in with this account on your phone and PC to see the same expenses and plans."));
         var draft = _name?.Text;
         _savedName = PersonalFinances.Instance.Profile.DisplayName;

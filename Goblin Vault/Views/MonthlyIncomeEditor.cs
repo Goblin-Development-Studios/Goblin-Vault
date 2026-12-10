@@ -23,7 +23,7 @@ internal static class MonthlyIncomeEditor
         form.SetPageInfo(L.T("Adjust income for this month only. Your usual income in Settings and all other months stay unchanged."));
         if (rows.Length == 0)
         {
-            form.Form.Add(Text(L.T("Add your usual income in Settings → Monthly planning → Income first.")));
+            form.Form.Add(Text(L.T("Add your usual income in Settings → Income first.")));
             form.Form.Add(Button(L.T("Close"), () => form.Navigation.PopModalAsync()));
         }
         else

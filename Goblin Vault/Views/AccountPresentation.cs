@@ -27,6 +27,30 @@ internal static class AccountPresentation
     internal static FontImageSource Icon(AccountAppearance look) =>
         AppIcons.Source(Icons.FirstOrDefault(i => i.Name == look.Icon).Glyph ?? AppIcons.Bank, Tint(look), 23);
 
+    // Keep a single keyboard and touch target for the whole row. The visible
+    // labels can then wrap independently without squeezing the monetary value.
+    internal static Grid BalanceRow(Button button, string name, decimal balance, AccountAppearance look)
+    {
+        var tint = Tint(look);
+        button.Text = name;
+        button.TextColor = Colors.Transparent;
+        button.BorderWidth = 0;
+        button.BackgroundColor = tint.WithAlpha(.08f);
+        var amount = L.Money(balance);
+        SemanticProperties.SetDescription(button, $"{name} · {amount}");
+        var content = new Grid { InputTransparent = true, Padding = new Thickness(12, 9), ColumnSpacing = 9,
+            ColumnDefinitions = { new(24), new(GridLength.Star), new(16) } };
+        var label = Text(name, 15, tint, true);
+        var value = Text(amount, 15, balance < 0 ? Colors.DarkRed : Ink, true);
+        var detail = WithActions(label, value, 260);
+        detail.RowSpacing = 2;
+        content.Add(new Image { Source = Icon(look), HeightRequest = 22, WidthRequest = 22 });
+        content.Add(detail, 1);
+        content.Add(new Image { Source = AppIcons.Source(AppIcons.Next, tint, 16), HeightRequest = 16, WidthRequest = 16 }, 2);
+        AutomationProperties.SetExcludedWithChildren(content, true);
+        return new Grid { Children = { button, content } };
+    }
+
     internal static string CategoryName(CapitalCategory category) =>
         CapitalCategory.BuiltIn.Any(c => c.Id == category.Id) ? L.T(category.Name) : category.Name;
 

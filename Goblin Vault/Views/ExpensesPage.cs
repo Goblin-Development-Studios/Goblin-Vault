@@ -12,7 +12,6 @@ public sealed class ExpensesPage : FinancePage
     private DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private string _search = "";
     private bool _review;
-    private bool _breakdown;
     private Guid? _accountFilter; // Empty GUID selects the main account; null shows all.
     private bool _followCurrent = true;
     private static readonly int[] PageSizes = [10, 25, 50];
@@ -27,12 +26,12 @@ public sealed class ExpensesPage : FinancePage
     private CollectionView _list = null!;
     private Label _summary = null!;
     private View _empty = null!;
-    public ExpensesPage() { Prepare(this, L.T("Expenses")); RefreshWithAccount(this, Render); }
+    public ExpensesPage() { Prepare(this, L.T("Activity")); RefreshWithAccount(this, Render); }
     internal void SelectMonth(DateOnly month) { _month = SpendingPeriod.MonthOf(month); _followCurrent = false; _review = false; _search = ""; _pageIndex = 0; Render(); }
     protected override void OnAppearing() { base.OnAppearing(); RenderIfChanged(Render); }
     private void Render()
     {
-        Prepare(this, L.T("Expenses"));
+        Prepare(this, L.T("Activity"));
         var body = Body();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var profile = PersonalFinances.Instance.Profile;
@@ -41,21 +40,33 @@ public sealed class ExpensesPage : FinancePage
         _payments = PaymentPlanService.Instance.Book.Posted(FinanceWorkspaceService.Instance.Transactions)
             .Where(h => h.Reserve != null && h.FromSavingsChf > 0).ToDictionary(h => h.Id);
         if (_followCurrent && _month != active.ReportMonth) { _month = active.ReportMonth; _pageIndex = 0; }
-        if (DeviceInfo.Idiom == DeviceIdiom.Phone) body.Add(Button(L.T("Year report"), () => ((AppShell)Shell.Current).OpenSectionAsync("year")));
-        body.Add(PeriodNavigation(L.Month(_month),
+        var history = FinanceWorkspaceService.Instance.Transactions.Select(_ledger.MonthFor).Append(_month).Distinct().OrderDescending().ToArray();
+        var jump = new Picker { TextColor = Ink, ItemsSource = history.Select(m => L.Month(m)).ToArray(),
+            SelectedIndex = Array.IndexOf(history, _month), AutomationId = "expense-history-month",
+            HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 0 };
+        SemanticProperties.SetDescription(jump, L.T("Jump to a month with expenses"));
+        jump.SelectedIndexChanged += (_, _) => {
+            if (jump.SelectedIndex >= 0 && history[jump.SelectedIndex] != _month) SelectMonth(history[jump.SelectedIndex]);
+        };
+        var period = PeriodNavigation(L.Month(_month),
             () => { SelectMonth(_month.AddMonths(-1)); return Task.CompletedTask; },
-            () => { SelectMonth(_month.AddMonths(1)); return Task.CompletedTask; }));
+            () => { SelectMonth(_month.AddMonths(1)); return Task.CompletedTask; },
+            captionControl: InputSurface.Wrap(jump));
+        var header = Stack(period);
+        header.Spacing = 4;
         var dates = _ledger.DatesLabel(_month);
-        if (dates.Length != 0) body.Add(Text(dates, 14, Muted));
-        var breakdownToggle = Button(L.T("Spending breakdown"), () => { _breakdown = !_breakdown; Render(); return Task.CompletedTask; });
-        breakdownToggle.AutomationId = "expense-breakdown-toggle";
-        body.Add(Actions(Button(L.T("+ Add expense"), () => ExpenseEditor.Open(this, Render), true),
-            Button(L.T("Scan receipt"), () => ExpenseEditor.Open(this, Render, scan: true)),
-            Button(L.T("Money received"), () => MoneyReceivedView.History(this, _month)),
-            breakdownToggle));
+        if (dates.Length != 0)
+        {
+            var range = Text(dates, 13, Muted);
+            range.HorizontalTextAlignment = TextAlignment.Center;
+            header.Add(range);
+        }
+        body.Add(Columns(335, header, ActionGrid(Button(L.T("+ Add expense"), () => ExpenseEditor.Open(this, Render), true),
+            Button(L.T("Scan receipt"), () => ExpenseEditor.Open(this, Render, scan: true)))));
         if (!_followCurrent || _review)
             body.Add(Actions(Button(L.T(active.Calendar ? "This month" : "Current spending period"), () => { _followCurrent = true; _review = false; _pageIndex = 0; Render(); return Task.CompletedTask; })));
         var accounts = profile.FundAccounts.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        View? accountFilter = null;
         if (accounts.Length > 0)
         {
             var ids = new List<Guid?> { null, Guid.Empty }; ids.AddRange(accounts.Select(a => (Guid?)a.Id));
@@ -66,52 +77,40 @@ public sealed class ExpensesPage : FinancePage
                 if (picker.SelectedIndex < 0 || ids[picker.SelectedIndex] == _accountFilter) return;
                 _accountFilter = ids[picker.SelectedIndex]; _pageIndex = 0; Render();
             };
-            body.Add(Field(L.T("Paid from"),picker));
+            SemanticProperties.SetDescription(picker, L.T("Paid from"));
+            accountFilter = InputSurface.Wrap(picker);
         }
         else _accountFilter = null;
-        if (!_review && _breakdown)
-        {
-            body.Add(Button(L.T("Products and categories"), () => Navigation.PushModalAsync(new NavigationPage(new ProductSpendingPage(_month)))));
-            IEnumerable<ProductPurchase> Purchases() => ProductSpending.Filter(FinanceWorkspaceService.Instance.Transactions
-                .Where(t => MatchesAccount(t) && InSelectedPeriod(t)), null, null, null);
-            var chart = SpendingPie.Chart(this, Purchases, false, L.Month(_month));
-            chart.AutomationId = "expense-category-chart";
-            body.Add(chart);
-        }
-        var history = _breakdown ? FinanceWorkspaceService.Instance.Transactions.Select(_ledger.MonthFor).Distinct().OrderDescending().ToArray() : [];
-        if (history.Length > 0)
-        {
-            var jump = new Picker { Title = L.T("Jump to a month with expenses"), TextColor = Ink, ItemsSource = history.Select(m => L.Month(m)).ToArray(),
-                SelectedIndex = Array.IndexOf(history, _month), AutomationId = "expense-history-month" };
-            jump.SelectedIndexChanged += (_, _) => { if (jump.SelectedIndex >= 0) SelectMonth(history[jump.SelectedIndex]); };
-            body.Add(InputSurface.Wrap(jump));
-        }
         var search = new SearchBar { Placeholder = L.T("Search product, shop, notes or category"), Text = _search,
             TextColor = Ink, PlaceholderColor = Muted, CancelButtonColor = Green, BackgroundColor = Colors.White };
+        SemanticProperties.SetDescription(search, L.T("Search product, shop, notes or category"));
+        search.SizeChanged += (_, _) => search.Placeholder = L.T(search.Width < 395 ? "Search transactions" : "Search product, shop, notes or category");
         search.TextChanged += (_, e) => { _search = e.NewTextValue ?? ""; _pageIndex = 0; RenderList(); };
-        body.Add(InputSurface.Wrap(search));
+        var searchBox = InputSurface.Wrap(search);
+        body.Add(accountFilter == null ? searchBox : Columns(300, accountFilter, searchBox));
         if (_review || FinanceWorkspaceService.Instance.Transactions.Any(t => t.CanApprove))
             body.Add(Button(_review ? L.T("Show selected month") : L.T("Review earlier drafts"), () => { _review = !_review; _pageIndex = 0; Render(); return Task.CompletedTask; }));
-        _summary = Text("", 18, bold: true);
+        _summary = Text("", 16, bold: true);
         _empty = Card(Text(L.T("No expenses here yet"), 20, bold: true),
             Text(L.T("Use Add expense or Scan receipt. Past expenses stay in their original month."), 14, Muted));
         _pageSizePicker = CreatePageSizePicker();
         var pageSizeField = InputSurface.Wrap(_pageSizePicker);
         pageSizeField.HorizontalOptions = LayoutOptions.Start;
-        body.Add(_summary); body.Add(pageSizeField); body.Add(_empty);
-        body.Padding = new Thickness(0, 20, 0, 12);
+        body.Add(_summary); body.Add(_empty);
+        body.Padding = new Thickness(0, 12, 0, 10);
+        body.Spacing = 10;
         _pageFooter = new PagingFooter { Padding = new Thickness(0, 12, 0, 0) };
         _pageFooter.PageRequested += step => GoToPage(_pageIndex + step);
         _list = new CollectionView {
             Header = body, SelectionMode = SelectionMode.None,
             ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 10 },
             ItemTemplate = new DataTemplate(CreateRow),
-            Footer = new VerticalStackLayout { Padding = new Thickness(0, 0, 0, 24), Children = { _pageFooter } }
+            Footer = new VerticalStackLayout { Padding = new Thickness(0, 0, 0, 24), Children = { _pageFooter, pageSizeField } }
         };
         var frame = new Grid { Padding = new Thickness(16, 0) };
         frame.Add(_list);
         frame.SizeChanged += (_, _) => {
-            if (frame.Width > 0) frame.Padding = new Thickness(Math.Max(0, (frame.Width - BodyWidth) / 2) + Gutter(frame.Width), 0);
+            if (frame.Width > 0) frame.Padding = new Thickness(Inset(frame.Width), 0);
         };
         RenderList();
         PageBody = frame;
@@ -139,8 +138,9 @@ public sealed class ExpensesPage : FinancePage
     private Picker CreatePageSizePicker()
     {
         if (!PageSizes.Contains(_pageSize)) _pageSize = PageSizes[0];
-        var size = new Picker { Title = L.T("Expenses per page"), TextColor = Ink, HorizontalOptions = LayoutOptions.Start,
+        var size = new Picker { TextColor = Ink, HorizontalOptions = LayoutOptions.Start,
             ItemsSource = PageSizes.Select(n => L.F($"{n} per page")).ToArray(), SelectedIndex = Array.IndexOf(PageSizes, _pageSize) };
+        SemanticProperties.SetDescription(size, L.T("Expenses per page"));
         size.SelectedIndexChanged += (_, _) => {
             if (size.SelectedIndex < 0) return;
             var count = PageSizes[size.SelectedIndex];
@@ -181,10 +181,10 @@ public sealed class ExpensesPage : FinancePage
 
     private View CreateRow()
     {
-        var title = Text("", 18, bold: true);
-        var amount = Text("", 18, Green, true);
+        var title = Text("", 16, bold: true);
+        var amount = Text("", 16, Green, true);
         amount.HorizontalTextAlignment = TextAlignment.End;
-        var heading = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new(new GridLength(3, GridUnitType.Star)), new(new GridLength(2, GridUnitType.Star)) } };
+        var heading = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
         heading.Add(title); heading.Add(amount, 1);
         var date = Text("", 13, Muted);
         var products = Text("", 14, Muted);
@@ -201,12 +201,16 @@ public sealed class ExpensesPage : FinancePage
             var chip = new Border { StrokeThickness = 0, BackgroundColor = color.WithAlpha(.11f),
                 Padding = new Thickness(7, 3), Margin = new Thickness(0, 0, 5, 3),
                 StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 7 } };
-            var line = new HorizontalStackLayout { Spacing = 5, Children = {
-                new BoxView { Color = color, WidthRequest = 8, HeightRequest = 8, CornerRadius = 4, VerticalOptions = LayoutOptions.Center }, label } };
+            var line = new Grid { ColumnSpacing = 5, ColumnDefinitions = { new(8), new(GridLength.Star) } };
+            line.Add(new BoxView { Color = color, WidthRequest = 8, HeightRequest = 8, CornerRadius = 4, VerticalOptions = LayoutOptions.Center });
+            line.Add(label, 1);
             chip.Content = line;
             labels.Add(chip);
         }
-        var row = Card(heading, date, labels, products, note, edit);
+        var details = Stack(heading, date, labels, products, note);
+        details.Spacing = 5;
+        var row = Card(WithActions(details, edit, 570));
+        row.Padding = new Thickness(14, 12);
         row.BindingContextChanged += (_, _) => {
             transaction = row.BindingContext as Transaction;
             if (transaction is not { } t) return;
@@ -236,12 +240,12 @@ public sealed class ExpensesPage : FinancePage
                 foreach (var budget in profile.Budgets.Where(b => b.Month == month && b.AccountId == t.AccountId && b.Categories.Any(id => categories.Contains(id))))
                     AddLabel(budget.Name, BudgetViews.Tint(budget.Name));
             }
-            products.IsVisible = !t.IsPlannedPayment;
-            products.Text = t.Items.Count > 0 ? string.Join(" · ", t.Items.Select(i => $"{i.ProductName} ({Money(i.AmountChf)})")) : L.T("Products not recorded");
+            products.IsVisible = !t.IsPlannedPayment && t.Items.Count > 0;
+            products.Text = string.Join(" · ", t.Items.Select(i => $"{i.ProductName} ({Money(i.AmountChf)})"));
             note.IsVisible = !string.IsNullOrWhiteSpace(t.Description);
             note.Text = t.Description;
             bill = t.IsPlannedPayment && PaymentPlanService.Instance.Book.History.Any(p => p.Id == t.Id);
-            var action = bill ? "Manage in Payments" : t.CanApprove ? "Review & save" : "Edit expense";
+            var action = bill ? "Manage in Plans" : t.CanApprove ? "Review & save" : "Edit expense";
             edit.Text = L.T(action);
             edit.ImageSource = AppIcons.ForAction(action) is { } glyph ? AppIcons.Source(glyph, Green) : null;
         };
@@ -512,7 +516,7 @@ internal static class ExpenseEditor
                 workspace.AddImportedTransactions([new Transaction { Id = transactionId, Date = transactionDate, Description = note, Merchant = merchant.Text.Trim(),
                     AccountId = payingAccount, AmountChf = money, Items = items, RoundingChf = products.Rounding, DateIsMonthOnly = precision.SelectedIndex == 1, Category = selectedCategory, ReviewStatus = ReviewStatus.Approved,
                     SourceType = receipt is null ? SourceType.Manual : SourceType.Receipt, ReceiptId = receipt?.Id,
-                    OriginalSourceRef = (occurrence?.Plan ?? matchedPlan)?.SourceRef() }]);
+                    OriginalSourceRef = (occurrence?.Plan ?? matchedPlan ?? expectedPlan)?.SourceRef() }]);
             }
             if (!string.IsNullOrWhiteSpace(transactions.LastError)) throw new IOException(transactions.LastError);
             PersonalFinances.Instance.RememberShop(merchant.Text);
@@ -534,10 +538,13 @@ internal static class ExpenseEditor
             var returned = PersonalFinances.Instance.Profile.IncomingPayments.Where(p => p.ExpenseId == existing.Id).Sum(p => p.Amount);
             if (returned > 0) form.Form.Add(Text(L.F($"My share · {L.Money(existing.AmountChf - returned)}"), 17, Green, true));
             form.Form.Add(Button(L.T("Record a repayment"), () => MoneyReceivedView.Edit(form, refresh, expense: existing)));
+            form.Form.Add(Button(L.T("Owed to me"), () => OwedSharesView.Open(form, existing)));
         }
         if (existing is not null) form.Form.Add(Button(L.T("Delete expense"), async () => {
             if (!await form.DisplayAlertAsync(L.T("Delete expense?"), L.F($"Remove {existing.CounterpartyDisplay} ({existing.AmountDisplay})?"), L.T("Delete"), L.T("Cancel"))) return;
             if (!IsCurrent()) return;
+            if (PersonalFinances.Instance.Profile.OwedShares.Any(s => s.ExpenseId == existing.Id))
+                throw new InvalidOperationException(L.T("Remove the tracked shares before deleting this purchase."));
             if (PersonalFinances.Instance.Profile.IncomingPayments.Any(p => p.ExpenseId == existing.Id))
                 throw new InvalidOperationException(L.T("Unlink the repayment in Money received before deleting this purchase."));
             workspace.DeleteTransaction(existing.Id);

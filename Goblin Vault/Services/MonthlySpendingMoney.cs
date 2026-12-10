@@ -6,6 +6,8 @@ namespace Goblin_Vault.Services;
 public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverdraft, decimal Everyday,
     decimal FixedCosts, decimal Bills, decimal BillReserve, decimal GoalSaving, decimal Transfers, decimal PlannedPurchases = 0)
 {
+    // FixedCosts includes subscriptions for callers that budget all invoices together.
+    public decimal Subscriptions { get; init; }
     public decimal MoneyIn { get; init; }
     public decimal Left => Received + MoneyIn - OpeningOverdraft - Everyday - FixedCosts - Bills - BillReserve - GoalSaving - Transfers - PlannedPurchases;
 
@@ -15,12 +17,52 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
 
     public static MonthlySpendingMoney Build(FinanceProfile profile, IEnumerable<Transaction> expenses, PaymentBook bills,
         IEnumerable<SavingsGoalMovement> movements, DateOnly today, IReadOnlyCollection<RecurringExpense>? purchases = null)
+        => Calculate(profile, expenses, bills, movements, today, purchases, null);
+
+    // Use today's plan throughout the period. Bills, transfers and savings are already
+    // reserved, so paying a reserved bill must not cause a second drop in the line.
+    public static (DateOnly Date, decimal Left)[] SpendingHistory(FinanceProfile profile, IEnumerable<Transaction> expenses,
+        PaymentBook bills, IEnumerable<SavingsGoalMovement> movements, DateOnly today, IReadOnlyCollection<RecurringExpense>? purchases = null)
+        => WithHistory(profile, expenses, bills, movements, today, purchases).Points;
+
+    public static (MonthlySpendingMoney Money, (DateOnly Date, decimal Left)[] Points) WithHistory(
+        FinanceProfile profile, IEnumerable<Transaction> expenses, PaymentBook bills, IEnumerable<SavingsGoalMovement> movements,
+        DateOnly today, IReadOnlyCollection<RecurringExpense>? purchases = null)
+    {
+        var start = SpendingPeriod.For(profile, today).Start;
+        var daily = new Dictionary<DateOnly, decimal>();
+        var money = Calculate(profile, expenses, bills, movements, today, purchases, daily);
+        var left = money.Left - money.Received - money.MoneyIn + money.Everyday;
+        var points = new (DateOnly Date, decimal Left)[today.DayNumber - start.DayNumber + 1];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var date = start.AddDays(i);
+            left += daily.GetValueOrDefault(date);
+            points[i] = (date, left);
+        }
+        return (money, points);
+    }
+
+    private static MonthlySpendingMoney Calculate(FinanceProfile profile, IEnumerable<Transaction> expenses, PaymentBook bills,
+        IEnumerable<SavingsGoalMovement> movements, DateOnly today, IReadOnlyCollection<RecurringExpense>? purchases,
+        Dictionary<DateOnly, decimal>? daily)
     {
         var period = SpendingPeriod.For(profile, today);
         var first = period.Start;
         var planned = FinanceProfileStore.ForMonth(profile, period.ReportMonth);
         var monthRows = expenses.Where(t => period.Includes(t, today)).ToArray();
-        var received = profile.IncomeReceipts.Where(r => r.ReceivedOn >= first && r.ReceivedOn <= today).Sum(r => r.Amount);
+        decimal Track(DateOnly day, decimal amount, bool debit = false)
+        {
+            if (daily != null)
+            {
+                // Undated imports and purchases explicitly assigned to this worksheet
+                // can fall outside the bank-date range. Include them at the start.
+                if (day < first || day > today) day = first;
+                daily[day] = daily.GetValueOrDefault(day) + (debit ? -amount : amount);
+            }
+            return amount;
+        }
+        var received = profile.IncomeReceipts.Where(r => r.ReceivedOn >= first && r.ReceivedOn <= today).Sum(r => Track(r.ReceivedOn, r.Amount));
         var saved = movements.Where(m => m.TransactionId is null && FundBalances.IsSpending(profile, m.FromAccount) && m.Date >= first && m.Date <= today).Sum(m => m.AmountChf);
         var outgoing = profile.FundTransfers.Where(t => FundBalances.SpendingDirection(profile, t) == 1).Sum(t =>
             t.Amount * (t.CountThrough(period.End) - (first == DateOnly.MinValue ? 0 : t.CountThrough(first.AddDays(-1)))));
@@ -51,7 +93,8 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
         }
         var spendingRows = monthRows.Where(t => FundBalances.UsesPeriodMoney(profile, t.AccountId)).ToArray();
         var spendingBills = bills.ForPeriodMoney(profile, expenses);
-        var everyday = spendingRows.Where(t => t.ReviewStatus == ReviewStatus.Approved && !t.IsPlannedPayment).Sum(t => t.AmountChf);
+        var everyday = spendingRows.Where(t => t.ReviewStatus == ReviewStatus.Approved && !t.IsPlannedPayment)
+            .Sum(t => Track(t.DateIsMonthOnly ? first : t.Date, t.AmountChf, debit: true));
         decimal reserved = 0;
         if (purchases is { Count: > 0 })
         {
@@ -60,10 +103,12 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
         }
         var movedToReserves = bills.Plans.SelectMany(p => p.SetAsides)
             .Where(s => s.Date >= first && s.Date <= today && FundBalances.IsSpending(profile, s.From)).Sum(s => s.Amount);
-        return new(received, Math.Max(0, -opening), everyday, period.FixedCosts(profile).Where(r => FundBalances.IsSpending(profile, r.Cost.AccountId)).Sum(r => r.Cost.Amount),
-            BillBudget(spendingBills, first, period.End, spendingRows), movedToReserves + PaydayPlanning.SetAsideForPeriod(spendingBills, profile, period, today),
+        var costs = period.FixedCosts(profile).Where(r => FundBalances.IsSpending(profile, r.Cost.AccountId)).ToArray();
+        return new(received, Math.Max(0, -opening), everyday, costs.Sum(r => r.Cost.Amount),
+            BillBudget(spendingBills, period, spendingRows), movedToReserves + PaydayPlanning.SetAsideForPeriod(spendingBills, profile, period, today),
             Math.Max(planned.GoalSaving, saved), Math.Max(0, outgoing - returned), reserved) {
-            MoneyIn = profile.IncomingPayments.Where(p => p.Date >= first && p.Date <= today && FundBalances.IsSpending(profile, p.AccountId)).Sum(p => p.Amount)
+            Subscriptions = costs.Where(r => r.Cost.IsSubscription).Sum(r => r.Cost.Amount),
+            MoneyIn = profile.IncomingPayments.Where(p => p.Date >= first && p.Date <= today && FundBalances.IsSpending(profile, p.AccountId)).Sum(p => Track(p.Date, p.Amount))
         };
     }
 }

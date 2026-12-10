@@ -11,26 +11,42 @@ public sealed class PaymentsPage : FinancePage
     protected override string SectionRoute => "payments";
     private readonly PaymentPlanService _service = PaymentPlanService.Instance;
     private int _historyCount = 12;
+    private int _view;
     private int _year = DateTime.Today.Year;
-    public PaymentsPage() { Prepare(this, L.T("Payments")); RefreshWithAccount(this, Render); }
+    public PaymentsPage() { Prepare(this, L.T("Plans")); RefreshWithAccount(this, Render); }
     protected override void OnAppearing() { base.OnAppearing(); RenderIfChanged(Render); }
     private void Render()
     {
-        Prepare(this, L.T("Payments"));
+        Prepare(this, L.T("Plans"));
         var today = DateOnly.FromDateTime(DateTime.Today);
         var body = Body();
-        body.Add(Actions(Button(L.T("Savings goals"), () => ((AppShell)Shell.Current).OpenSectionAsync("savings")),
-            Button(L.T("Recurring expenses"), () => Navigation.PushModalAsync(new NavigationPage(new RecurringExpensesPage())))));
-        AddInfoHeading(body, L.T("Upcoming payments"), L.T("Set money aside for dated payments such as taxes or annual insurance."));
-        body.Add(Button(L.T("Monthly fixed costs"), () => ((AppShell)Shell.Current).OpenSettingsAsync("fixed-cost-settings")));
-        var addPayment = Button(L.T("+ Add payment"), () => Edit(null), true);
-        addPayment.AutomationId = "add-upcoming-payment";
-        body.Add(addPayment);
+        var view = new Picker { ItemsSource = new[] { L.T("Upcoming payments"), L.T("Payment calendar"), L.T("Payment history") },
+            TextColor = Ink, SelectedIndex = _view, AutomationId = "plan-view" };
+        view.SelectedIndexChanged += (_, _) => {
+            if (view.SelectedIndex < 0 || _view == view.SelectedIndex) return;
+            _view = view.SelectedIndex; Render();
+        };
+        var selector = InputSurface.Wrap(view);
+        if (_view == 0)
+        {
+            var addPayment = Button(L.T("+ Add payment"), () => Edit(null), true);
+            addPayment.AutomationId = "add-upcoming-payment";
+            body.Add(WithActions(selector, addPayment, 500));
+        }
+        else body.Add(selector);
+        if (_view == 1) Calendar(body);
+        else if (_view == 2) History(body);
+        else Upcoming(body, today);
+        PageBody = Scroll(body);
+    }
+
+    private void Upcoming(VerticalStackLayout body, DateOnly today)
+    {
         var profile = PersonalFinances.Instance.Profile;
         var period = SpendingPeriod.For(profile, today);
-        body.Add(Card(Info(Text(L.T(period.Calendar ? "Set aside this month" : "Set aside this period"), 14, Muted),
+        body.Add(BalanceCard(Info(Text(L.T(period.Calendar ? "Set aside this month" : "Set aside this period"), 16, Brass, true),
             L.T("The amount still to move for upcoming bills during this spending period.")),
-            Text(Money(PaydayPlanning.SetAsideForPeriod(_service.Book, profile, period, today)), 28, bold: true)));
+            Text(Money(PaydayPlanning.SetAsideForPeriod(_service.Book, profile, period, today)), 32, Colors.White, true)));
         if (!string.IsNullOrEmpty(_service.Error)) body.Add(Text(_service.Error, 14, Colors.DarkRed));
         foreach (var p in _service.Book.Plans.Where(p => !p.IsFinished).OrderBy(p => p.NextDueDate))
         {
@@ -51,7 +67,6 @@ public sealed class PaymentsPage : FinancePage
             }, true));
             if (p.Funded < p.AmountChf || p.SetAsides.Any(s => s.Cycle == p.FundingCycle))
                 actions.Add(Button(L.T("Set money aside"), () => SetAside(this, p, Render)));
-            actions.Add(Button(L.T("Archive"), () => ArchivePlan(this, p)));
             body.Add(Card(Text(p.Name, 20, bold: true), Text($"{Money(p.AmountChf)} · {PaymentPlanningUi.Due(p)} · {status}", 15),
                 Text(L.F($"{Money(p.Funded)} saved · {Money(Math.Max(0, p.AmountChf - p.Funded))} remaining")
                     + (p.Reserve == null ? "" : " · " + AccountName(p.Reserve.AccountId)), 14, Muted),
@@ -70,8 +85,13 @@ public sealed class PaymentsPage : FinancePage
                 list.Add(Card(content));
             }
         });
-        body.Add(Actions(Button(L.T("Previous year"), () => { _year--; Render(); return Task.CompletedTask; }), Text(_year.ToString(), 24, bold: true),
-            Button(L.T("Next year"), () => { _year++; Render(); return Task.CompletedTask; })));
+    }
+
+    private void Calendar(VerticalStackLayout body)
+    {
+        body.Add(PeriodNavigation(_year.ToString(),
+            _year > 1900 ? () => { _year--; Render(); return Task.CompletedTask; } : null,
+            _year < 9998 ? () => { _year++; Render(); return Task.CompletedTask; } : null, yearly: true));
         var calendar = Stack(Text(L.T("Year at a glance"), 20, bold: true));
         for (var month = 1; month <= 12; month++)
         {
@@ -84,6 +104,11 @@ public sealed class PaymentsPage : FinancePage
                 .Concat(paid.Select(p => (p.DueMonthOnly ? "" : $"{p.DueDate:dd}: ") + p.Name + " · " + L.T("Paid")))), 13, Muted));
         }
         body.Add(Card(calendar));
+    }
+
+    private void History(VerticalStackLayout body)
+    {
+        if (_service.Book.History.Count == 0) body.Add(Text(L.T("No paid bills yet."), 15, Muted));
         foreach (var paid in _service.Book.Posted(FinanceWorkspaceService.Instance.Transactions).OrderByDescending(p => p.PaidDate).Take(_historyCount))
         {
             var history = Stack(Text(L.F($"Paid · {paid.Name} · {Money(paid.AmountChf)}"), 15, bold: true), Text(L.Date(paid.PaidDate), 13, Muted));
@@ -102,7 +127,6 @@ public sealed class PaymentsPage : FinancePage
             body.Add(Card(history));
         }
         if (_service.Book.History.Count > _historyCount) body.Add(Button(L.T("Show more"), () => { _historyCount += 24; Render(); return Task.CompletedTask; }));
-        PageBody = Scroll(body);
     }
 
 

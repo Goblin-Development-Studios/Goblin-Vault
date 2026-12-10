@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using Goblin_Vault.Models;
 using Goblin_Vault.Services;
 using Goblin_Vault.Views;
+using NativeTree = Microsoft.UI.Xaml.Media.VisualTreeHelper;
+using NativePeers = Microsoft.UI.Xaml.Automation.Peers;
 
 namespace Goblin_Vault;
 
@@ -88,6 +90,126 @@ public partial class App : Application
                 for (int i = 0; i < 40 && shell.CurrentPage is not CapitalPage; i++) await Task.Delay(50);
                 var capital = shell.CurrentPage as CapitalPage ?? throw new InvalidOperationException("Capital did not open.");
                 await Check(capital, "capital-total-value", 3050, "single account after salary confirmation");
+                var gear = Find<Button>(capital, "settings-menu");
+                var root = ((Microsoft.UI.Xaml.FrameworkElement)gear.Handler!.PlatformView!).XamlRoot;
+                static IEnumerable<Microsoft.UI.Xaml.Controls.MenuFlyoutItem> MenuItems(Microsoft.UI.Xaml.DependencyObject node)
+                {
+                    if (node is Microsoft.UI.Xaml.Controls.MenuFlyoutItem link) yield return link;
+                    for (var n = 0; n < NativeTree.GetChildrenCount(node); n++)
+                        foreach (var item in MenuItems(NativeTree.GetChild(node, n))) yield return item;
+                }
+                Microsoft.UI.Xaml.Controls.MenuFlyoutItem[] OpenMenu() => NativeTree.GetOpenPopupsForXamlRoot(root)
+                    .Where(p => p.IsOpen && p.Child != null).SelectMany(p => MenuItems(p.Child)).ToArray();
+                ((IButtonController)gear).SendClicked();
+                await WaitFor(() => OpenMenu().Length == 8);
+                Expect(shell.CurrentPage == capital, "the desktop gear opens an eight-item dropdown over the current page");
+                var link = OpenMenu().Single(i => i.Text == L.T("Spending period"));
+                var peer = NativePeers.FrameworkElementAutomationPeer.CreatePeerForElement(link);
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(NativePeers.PatternInterface.Invoke)).Invoke();
+                await WaitFor(() => shell.CurrentPage is SpendingPeriodPage { IsLoaded: true });
+                Expect(Find<Picker>((SpendingPeriodPage)shell.CurrentPage!, "cycle-mode").IsEnabled, "the dropdown opens the spending period editor directly");
+                await shell.GoToAsync("..", false);
+                await WaitFor(() => shell.CurrentPage == capital);
+                var phoneTabs = (ScrollView)SectionNavigation.Subpages("savings", true)!;
+                phoneTabs.WidthRequest = 320;
+                phoneTabs.HorizontalOptions = LayoutOptions.Center;
+                var narrow = new ContentPage { Content = new VerticalStackLayout { Children = { phoneTabs } } };
+                await shell.Navigation.PushModalAsync(narrow, false);
+                var lastTab = Find<Button>(narrow, "sub-savings");
+                await WaitFor(() => lastTab.Width > 0 && phoneTabs.Width > 0);
+                await Task.Delay(400);
+                Expect(phoneTabs.Width <= 321 && phoneTabs.Content.Width > phoneTabs.Width &&
+                    lastTab.X + lastTab.Width <= phoneTabs.ScrollX + phoneTabs.Width + 1 &&
+                    Find<Button>(narrow, "sub-subscriptions").Text == L.T("Subscriptions") &&
+                    phoneTabs.GetVisualTreeDescendants().OfType<Button>().Count(b => b.Height >= 48) == 5,
+                    "at 320 px all five Plans tabs keep full labels and touch targets, with the selected last tab in view");
+                await phoneTabs.ScrollToAsync(0, 0, false);
+                // WinUI can complete ScrollToAsync inside Arrange. Close the test
+                // modal on the next dispatcher turn, once its children can detach.
+                await Task.Yield();
+                await WaitFor(() => phoneTabs.ScrollX < 1);
+                Expect(Find<Button>(narrow, "sub-payments").X >= 0 && shell.Navigation.ModalStack.Last() == narrow,
+                    "scrolling back to the first phone tab does not trigger navigation");
+                await shell.Navigation.PopModalAsync(false);
+                async Task<T> Visit<T>(string button) where T : ContentPage
+                {
+                    ((IButtonController)Find<Button>((ContentPage)shell.CurrentPage!, button)).SendClicked();
+                    await WaitFor(() => shell.CurrentPage is T { IsLoaded: true });
+                    return (T)shell.CurrentPage!;
+                }
+                var activity = await Visit<ActivityPage>("nav-activity");
+                Expect(activity.Content!.GetVisualTreeDescendants().OfType<Button>().Count(v => v.AutomationId?.StartsWith("nav-") == true) == 5,
+                    "desktop shows five primary tabs");
+                var expectedLeft = MonthlySpendingMoney.Build(store, [], new(), [], today).Left;
+                await Check(activity, "activity-total", expectedLeft, "Activity opens on Home’s spending money");
+                ((IButtonController)Find<Button>(activity, "activity-previous")).SendClicked();
+                Expect(Find<Button>(activity, "activity-next").IsEnabled && Find<Picker>(activity, "activity-range").SelectedIndex == 0,
+                    "previous spending period makes forward navigation available");
+                ((IButtonController)Find<Button>(activity, "activity-next")).SendClicked();
+                Expect(!Find<Button>(activity, "activity-next").IsEnabled, "forward stops at the current spending period");
+                Find<Picker>(activity, "activity-range").SelectedIndex = 1;
+                Expect(Find<Picker>(activity, "activity-range").SelectedIndex == 1, "Activity switches to calendar months");
+                Find<Picker>(activity, "activity-range").SelectedIndex = 0;
+                Find<SearchBar>(activity, "activity-search").Text = "no such transaction";
+                Expect(Find<Label>(activity, "activity-results").Text == L.T("No transactions match these filters."), "search refreshes results immediately");
+                Find<SearchBar>(activity, "activity-search").Text = "";
+                ((IButtonController)Find<Button>(activity, "activity-filters")).SendClicked();
+                Expect(Find<DatePicker>(activity, "activity-from").Date == SpendingPeriod.For(store.Profile, today).Start.ToDateTime(TimeOnly.MinValue)
+                    && Find<DatePicker>(activity, "activity-until").Date == today.ToDateTime(TimeOnly.MinValue), "Activity starts with the current period through today");
+                Find<DatePicker>(activity, "activity-from").Date = today.AddDays(-12).ToDateTime(TimeOnly.MinValue);
+                Find<DatePicker>(activity, "activity-until").Date = today.AddDays(-1).ToDateTime(TimeOnly.MinValue);
+                ((IButtonController)Find<Button>(activity, "activity-apply")).SendClicked();
+                Expect(Find<Picker>(activity, "activity-range").SelectedItem as string == L.T("Custom dates")
+                    && Find<Label>(activity, "activity-results").Text == L.T("No transactions match these filters."),
+                    "a custom From and Until range excludes today’s deposit");
+                ((IButtonController)Find<Button>(activity, "activity-filters")).SendClicked();
+                ((IButtonController)Find<Button>(activity, "activity-all-time")).SendClicked();
+                ((IButtonController)Find<Button>(activity, "activity-apply")).SendClicked();
+                Expect(Find<Label>(activity, "activity-total").Text == "+" + L.Money(3850), "all-time cash flow remains an explicit choice");
+                ((IButtonController)Find<Button>(activity, "activity-filters")).SendClicked();
+                ((IButtonController)Find<Button>(activity, "activity-advanced")).SendClicked();
+                Expect(Find<Picker>(activity, "activity-product").IsVisible && Find<Picker>(activity, "activity-group").IsVisible,
+                    "advanced filters include products and product groups");
+                Find<CheckBox>(activity, "activity-type-Expense").IsChecked = true;
+                ((IButtonController)Find<Button>(activity, "activity-apply")).SendClicked();
+                Expect(Find<Label>(activity, "activity-results").Text == L.T("No transactions match these filters."), "expense filter excludes salary");
+                ((IButtonController)Find<Button>(activity, "activity-filters")).SendClicked();
+                ((IButtonController)Find<Button>(activity, "activity-reset")).SendClicked();
+                await Check(activity, "activity-total", expectedLeft, "reset returns to Home’s remaining spending money");
+                await Visit<ExpensesPage>("sub-expenses");
+                await Visit<ReceivedPage>("sub-received");
+                await Visit<SharesPage>("sub-owed");
+                var analytics = await Visit<ProductSpendingPage>("nav-analytics");
+                Expect(Find<View>(analytics, "expense-category-chart") != null, "Analytics has a spending chart");
+                var monthPage = await Visit<MonthReportPage>("sub-month");
+                void CheckWorksheet(YearOverviewPage page, string label)
+                {
+                    var headings = Find<Grid>(page, "year-worksheet").GetVisualTreeDescendants().OfType<Label>().Select(l => l.Text).ToArray();
+                    Expect(new[] { "Fixed costs", "Subscriptions", "Recurring expenses" }.All(h => headings.Contains(L.T(h))), label);
+                }
+                CheckWorksheet(monthPage, "Month separates three kinds of regular spending");
+                await Visit<YearOverviewPage>("sub-year");
+                await WaitFor(() => shell.CurrentPage?.GetType() == typeof(YearOverviewPage));
+                CheckWorksheet((YearOverviewPage)shell.CurrentPage!, "Year separates three kinds of regular spending");
+                var plans = await Visit<PaymentsPage>("nav-plans");
+                foreach (var mode in new[] { 1, 2, 0 }) Find<Picker>(plans, "plan-view").SelectedIndex = mode;
+                Expect(Find<Button>(plans, "add-upcoming-payment").IsEnabled, "bill calendar and history switch back to upcoming bills");
+                await Visit<PlannedCostsPage>("sub-fixed");
+                var subs = await Visit<SubscriptionsPage>("sub-subscriptions");
+                ((IButtonController)Find<Button>(subs, "add-subscription")).SendClicked();
+                await WaitFor(() => shell.Navigation.ModalStack.LastOrDefault() is NavigationPage { CurrentPage: FinanceFormPage });
+                var editor = (FinanceFormPage)((NavigationPage)shell.Navigation.ModalStack.Last()).CurrentPage;
+                var frequency = Find<Picker>(editor, "subscription-frequency");
+                frequency.SelectedIndex = 1;
+                Expect(frequency.Items.Count == 2 && frequency.SelectedIndex == 1, "subscription editor offers monthly and yearly billing");
+                await shell.Navigation.PopModalAsync();
+                await Visit<RecurringExpensesPage>("sub-recurring");
+                await Visit<SavingsPage>("sub-savings");
+                await Visit<CapitalPage>("nav-capital");
+                await Visit<AssetsPage>("sub-assets");
+                await Visit<TransfersPage>("sub-transfers");
+                capital = await Visit<CapitalPage>("sub-capital");
+                Expect(true, "all subpages are reachable through real navigation buttons");
                 var encrypted = new TreeVault(new byte[32], "capital-ui-fixture");
                 var legacy = store.Profile with { IncomeReceipts = [] };
                 var tree = encrypted.Create(new JsonObject { ["v1"] = new JsonObject { ["financeProfile"] = JsonSerializer.SerializeToNode(legacy) } });
@@ -130,6 +252,198 @@ public partial class App : Application
                 await Check((CapitalPage)returningShell.CurrentPage, "capital-total-value", 885, "closing statement plus existing savings counts the same-day salary only once");
                 store.Reload();
                 Expect(store.Profile.FundAccounts.Single() == savings && store.Profile.IncomeReceipts.Single().Amount == 2200 && store.Profile.MainAccount?.OpeningBalance == 35, "legacy savings, salary and confirmed main balance survive a reload");
+                store.SaveItem(null, RecurringItemKind.FixedCost, month.AddMonths(-2), "Phone", 28.95m, expectedDay: 31, billsPreviousMonth: true);
+                var phone = store.Profile.Items.Single(i => i.Kind == RecurringItemKind.FixedCost);
+                store.SetFixedCostCarryFrom(month.AddMonths(-2));
+                await returningShell.OpenSectionAsync("home");
+                await WaitFor(() => returningShell.CurrentPage is OverviewPage { IsLoaded: true });
+                var home = (OverviewPage)returningShell.CurrentPage;
+                var toggle = Find<Button>(home, $"fixed-cost-months-{phone.Id:N}");
+                ((IButtonController)toggle).SendClicked();
+                Expect(home.Content!.GetVisualTreeDescendants().OfType<Button>().Count(b =>
+                    b.AutomationId?.StartsWith($"home-fixed-paid-{phone.Id:N}") == true) == 3, "Other months opens three separately editable invoices");
+                ((IButtonController)toggle).SendClicked();
+                Expect(toggle.Text == L.F($"Other months ({2}) · {2} unpaid"), "the compact list counts only additional unpaid months");
+                await returningShell.OpenSectionAsync("subscriptions");
+                await WaitFor(() => returningShell.CurrentPage is SubscriptionsPage { IsLoaded: true });
+                var page = (SubscriptionsPage)returningShell.CurrentPage!;
+                ((IButtonController)Find<Button>(page, "add-subscription")).SendClicked();
+                await WaitFor(() => returningShell.Navigation.ModalStack.LastOrDefault() is NavigationPage { CurrentPage: FinanceFormPage });
+                var add = (FinanceFormPage)((NavigationPage)returningShell.Navigation.ModalStack.Last()).CurrentPage;
+                Find<Entry>(add, "subscription-name").Text = "Music";
+                Find<Entry>(add, "subscription-price").Text = L.Input(12.50m);
+                Find<Entry>(add, "subscription-day").Text = "12";
+                ((IButtonController)Find<Button>(add, "save-subscription")).SendClicked();
+                await WaitFor(() => returningShell.Navigation.ModalStack.Count == 0 && store.Profile.Items.Any(i => i.IsSubscription));
+                await Check(page, "subscriptions-due", 12.50m, "saving a subscription updates the due total without including other fixed costs");
+                await returningShell.OpenSectionAsync("home");
+                await WaitFor(() => returningShell.CurrentPage is OverviewPage { IsLoaded: true });
+                home = (OverviewPage)returningShell.CurrentPage!;
+                var subscriptionToggle = Find<Button>(home, "home-subscriptions");
+                ((IButtonController)subscriptionToggle).SendClicked();
+                Expect(Find<Button>(home, "manage-subscriptions").Parent is VisualElement { IsVisible: false },
+                    "Home can collapse subscriptions independently");
+                ((IButtonController)subscriptionToggle).SendClicked();
+                if (Environment.GetEnvironmentVariable("GV_UI_PREVIEWS") == "1")
+                {
+                    async Task Snapshot(string name)
+                    {
+                        await Task.Delay(450);
+                        var body = ((ContentPage)returningShell.CurrentPage!).Content!;
+                        var shot = await body.CaptureAsync() ?? throw new InvalidOperationException("No preview");
+                        using var file = File.Create(Path.Combine(AppContext.BaseDirectory, name + ".png"));
+                        await shot.CopyToAsync(file);
+                    }
+                    window.Width = 1024;
+                    window.Height = 850;
+                    await returningShell.OpenSectionAsync("capital");
+                    await WaitFor(() => returningShell.CurrentPage is CapitalPage { IsLoaded: true });
+                    store.SaveSpendingCycle(new(today.Day < 23 ? 23 : 1));
+                    store.SaveFixedCostMonth(month.AddMonths(-2), new[] { new FixedCostMonthChange(phone.Id, 0) });
+                    store.SaveFixedCostMonth(month.AddMonths(-1), new[] { new FixedCostMonthChange(phone.Id, 59.25m) });
+                    store.SetFixedCostPaid(phone.Id, month.AddMonths(-1), true, today.AddDays(-Math.Min(4, today.Day - 1)));
+                    store.SetIncomeReceipt(salary, month, store.Profile.IncomeReceipts.Single(), 2200, today.AddDays(-11));
+                    await returningShell.OpenSectionAsync("home");
+                    await WaitFor(() => returningShell.CurrentPage is OverviewPage { IsLoaded: true });
+                    home = (OverviewPage)returningShell.CurrentPage;
+                    var recorded = Find<Button>(home, $"home-fixed-paid-{phone.Id:N}");
+                    Expect(recorded.Text == L.T("Paid · Edit date") && !home.Content!.GetVisualTreeDescendants().OfType<Button>()
+                        .Any(b => b.AutomationId == $"fixed-cost-months-{phone.Id:N}"), "next period’s bill stays off the paid invoice");
+                    var scroll = home.Content!.GetVisualTreeDescendants().OfType<ScrollView>()
+                        .First(s => s.Orientation == ScrollOrientation.Vertical && s.GetVisualTreeDescendants().Contains(recorded));
+                    await Task.Delay(350);
+                    await scroll.ScrollToAsync(recorded, ScrollToPosition.Center, false);
+                    await Snapshot("current-bills");
+                    var workspace = FinanceWorkspaceService.Instance;
+                    var sampleCategories = store.Profile.Categories.Take(4).ToArray();
+                    workspace.AddImportedTransactions(Enumerable.Range(0, 12).Select(i => new Transaction {
+                        Date = today.AddDays(-i), Merchant = new[] { "Corner bakery", "Green market", "Railway", "Coffee house" }[i % 4],
+                        AmountChf = 5.75m + (i * 17 % 54), ReviewStatus = ReviewStatus.Approved,
+                        Category = sampleCategories[i % sampleCategories.Length]
+                    }).ToArray());
+                    store.SaveMoneyIn(new(Guid.NewGuid(), null, today.AddDays(-6), 94, MoneyInKind.Repayment, "Shared dinner"), null);
+                    await Task.Delay(350);
+                    var homeLeft = Find<Label>(home, "monthly-spendable").Text;
+                    Expect(Find<GraphicsView>(home, "home-chart").HeightRequest < 100, "Home has a compact spending history");
+                    var homeScroll = home.Content!.GetVisualTreeDescendants().OfType<ScrollView>()
+                        .First(s => s.Orientation == ScrollOrientation.Vertical && s.GetVisualTreeDescendants().Contains(Find<GraphicsView>(home, "home-chart")));
+                    await homeScroll.ScrollToAsync(0, 0, false);
+                    await Snapshot("home-spending");
+                    var addExpense = Find<Button>(home, "home-add-expense");
+                    var scanReceipt = Find<Button>(home, "home-scan-receipt");
+                    var moneyIn = Find<Button>(home, "home-money-received");
+                    Expect(addExpense.Y == moneyIn.Y && addExpense.X + addExpense.Width <= scanReceipt.X &&
+                        scanReceipt.X + scanReceipt.Width <= moneyIn.X, "wide Home aligns all three actions in one row");
+                    await returningShell.OpenSectionAsync("activity");
+                    await WaitFor(() => returningShell.CurrentPage is ActivityPage { IsLoaded: true });
+                    var activityLeft = Find<Label>((ActivityPage)returningShell.CurrentPage!, "activity-total").Text;
+                    Expect(activityLeft == homeLeft,
+                        $"Home and Activity agree after an invoice, subscription, 12 expenses and a repayment ({homeLeft} vs {activityLeft})");
+                    await Snapshot("activity");
+                    window.Height = 1040;
+                    await Task.Delay(300);
+                    ((IButtonController)Find<Button>((ActivityPage)returningShell.CurrentPage!, "activity-filters")).SendClicked();
+                    ((IButtonController)Find<Button>((ActivityPage)returningShell.CurrentPage!, "activity-advanced")).SendClicked();
+                    await Task.Delay(300);
+                    await Snapshot("filters");
+                    store.SaveItem(null, RecurringItemKind.FixedCost, month, "Cloud storage", 36m, expectedDay: 17,
+                        billing: new(month.Month, 2));
+                    await returningShell.OpenSectionAsync("subscriptions");
+                    await WaitFor(() => returningShell.CurrentPage is SubscriptionsPage { IsLoaded: true });
+                    await Snapshot("subscriptions");
+                    var coffee = new RecurringExpense { Id = Guid.NewGuid(), OriginalDate = month, First = month,
+                        CategoryId = store.Profile.Categories.First().Id, Merchant = "Coffee house", Description = "Coffee",
+                        AmountChf = 4.50m, Frequency = ExpenseFrequency.Weekly };
+                    RecurringExpenseStore.Current.Change(null, coffee);
+                    workspace.AddImportedTransactions(new[] { new Transaction { Id = coffee.Id, Date = month,
+                        OriginalSourceRef = coffee.SourceRef(), Merchant = coffee.Merchant, AmountChf = 4.10m, ReviewStatus = ReviewStatus.Approved } });
+                    await returningShell.OpenSectionAsync("month");
+                    await WaitFor(() => returningShell.CurrentPage is MonthReportPage { IsLoaded: true });
+                    await Snapshot("subscription-sheet");
+                    var report = (MonthReportPage)returningShell.CurrentPage!;
+                    var viewport = Find<ScrollView>(report, "year-sheet-scroll");
+                    var table = Find<Grid>(report, "year-worksheet");
+                    Expect(table.Width <= viewport.Width + 1 && table.Width > 0, "monthly totals fit inside the scroll viewport");
+                    await returningShell.OpenSectionAsync("year");
+                    await WaitFor(() => returningShell.CurrentPage?.GetType() == typeof(YearOverviewPage));
+                    await Snapshot("subscriptions-year");
+                    void CheckYearColumns(string description)
+                    {
+                        var yearReport = (YearOverviewPage)returningShell.CurrentPage!;
+                        var scrollArea = Find<ScrollView>(yearReport, "year-sheet-scroll");
+                        var cells = Find<Grid>(yearReport, "year-worksheet");
+                        var stride = cells.ColumnDefinitions[0].Width.Value + cells.ColumnSpacing;
+                        var visible = (scrollArea.Width + cells.ColumnSpacing) / stride;
+                        Expect(Math.Abs(visible - Math.Round(visible)) < .01 &&
+                            Math.Abs(scrollArea.ScrollX / stride - Math.Round(scrollArea.ScrollX / stride)) < .02,
+                            description);
+                    }
+                    CheckYearColumns("desktop year report opens on whole months");
+                    foreach (var route in new[] { "expenses", "analytics", "payments", "capital" })
+                    {
+                        await returningShell.OpenSectionAsync(route);
+                        await WaitFor(() => returningShell.CurrentPage is ContentPage { IsLoaded: true });
+                        await Snapshot(route);
+                    }
+                    window.Width = 392;
+                    window.Height = 850;
+                    await Task.Delay(350);
+                    foreach (var route in new[] { "home", "activity", "expenses", "analytics", "month", "year", "subscriptions", "capital" })
+                    {
+                        await returningShell.OpenSectionAsync(route);
+                        await WaitFor(() => returningShell.CurrentPage is ContentPage { IsLoaded: true });
+                        await Snapshot("compact-" + route);
+                        var current = (ContentPage)returningShell.CurrentPage!;
+                        if (route == "home")
+                        {
+                            var firstAction = Find<Button>(current, "home-add-expense");
+                            var secondAction = Find<Button>(current, "home-scan-receipt");
+                            var lastAction = Find<Button>(current, "home-money-received");
+                            Expect(firstAction.Y == secondAction.Y && firstAction.X + firstAction.Width <= secondAction.X &&
+                                lastAction.Y >= firstAction.Y + firstAction.Height && lastAction.Width >= firstAction.Width + secondAction.Width - 1,
+                                "compact Home uses two actions and a full-width second row");
+                        }
+                        if (route == "year") CheckYearColumns("compact year report opens on one whole month");
+                        if (route == "month")
+                            Expect(Find<Grid>(current, "year-worksheet").Width <= Find<ScrollView>(current, "year-sheet-scroll").Width + 1,
+                                "compact month report fits its viewport");
+                        if (route == "expenses")
+                        {
+                            var picker = Find<Picker>(current, "expense-history-month");
+                            Expect(picker.SelectedIndex >= 0 && picker.Width > 0 && picker.Width < current.Width,
+                                "the expense month picker remains visible between the arrows");
+                        }
+                        var tabs = current.Content!.GetVisualTreeDescendants().OfType<Button>()
+                            .Where(b => b.AutomationId?.StartsWith("nav-") == true).ToArray();
+                        Expect(tabs.Length == 5 && tabs.All(b => b.Width > 0 && b.X + b.Width <= current.Width + 1 && b.Height >= 48),
+                            $"Compact {route} keeps all five navigation targets in bounds ({current.Width:N0})");
+                    }
+                    foreach (var (language, route) in new[]
+                    {
+                        ("de", "home"), ("de", "activity"), ("de", "analytics"),
+                        ("de", "expenses"), ("de", "subscriptions"), ("it", "subscriptions")
+                    })
+                    {
+                        L.Apply(L.Current with { Language = language });
+                        await returningShell.OpenSectionAsync(route);
+                        await WaitFor(() => returningShell.CurrentPage is ContentPage { IsLoaded: true });
+                        await Snapshot("compact-" + route + "-" + language);
+                    }
+                    L.Apply(L.Current with { Language = "en" });
+                    await returningShell.OpenSectionAsync("capital");
+                    await WaitFor(() => returningShell.CurrentPage is CapitalPage { IsLoaded: true });
+                    window.Width = 1280;
+                    await Task.Delay(350);
+                    await Snapshot("wide-capital");
+                    var wideCapital = (CapitalPage)returningShell.CurrentPage!;
+                    var tab = Find<Button>(wideCapital, "nav-capital");
+                    Expect(tab.Height >= 44 && !Find<Label>(wideCapital, "page-title").IsVisible &&
+                        wideCapital.Content!.GetVisualTreeDescendants().OfType<Button>().Count(b => b.AutomationId == "nav-capital") == 1,
+                        "resizing back to desktop restores one header navigation bar");
+                    var mainRow = Find<Button>(wideCapital, "capital-main-account");
+                    Expect(SemanticProperties.GetDescription(mainRow)?.Contains(L.Money(35)) == true,
+                        "main account row announces its own balance");
+                }
             }
             catch (Exception ex) { results.Add("FAIL " + ex); }
             finally {

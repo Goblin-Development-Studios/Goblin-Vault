@@ -47,6 +47,7 @@ try
     IncomingPaymentChecks.Run(root, Check, Throws);
     AccountSpendingAndAssetChecks.Run(root, Check, Throws);
     SpendingPeriodChecks.Run(root, Check);
+    SubscriptionChecks.Run(root, Check, Throws);
     BillReserveChecks.Run(root, Check, Throws);
     RecurringExpenseChecks.Run(root, Check, Throws);
     await PeriodPlanningChecks.Run(root, Check);

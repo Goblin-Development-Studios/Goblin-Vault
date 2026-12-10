@@ -4,8 +4,8 @@ namespace Goblin_Vault.Views;
 
 internal sealed class InputSurface : Border
 {
-    internal static readonly Color FillColor = Color.FromArgb("#F1F6F3");
-    internal static readonly Color Outline = Color.FromArgb("#71867A");
+    internal static readonly Color FillColor = Color.FromArgb("#FFFFFF");
+    internal static readonly Color Outline = Color.FromArgb("#879F92");
 
     internal static View Wrap(View input)
     {
@@ -22,15 +22,15 @@ internal sealed class InputSurface : Border
     {
         BackgroundColor = FillColor;
         Stroke = Outline;
-        StrokeThickness = 1.5;
+        StrokeThickness = 1;
         StrokeShape = new RoundRectangle { CornerRadius = 10 };
         Padding = new Thickness(8, 0);
         MinimumHeightRequest = 50;
         input.BackgroundColor = Colors.Transparent;
         Content = input;
         SetBinding(IsVisibleProperty, new Binding(nameof(IsVisible), source: input));
-        input.Focused += (_, _) => { Stroke = FinanceUi.Green; BackgroundColor = Colors.White; StrokeThickness = 2; };
-        input.Unfocused += (_, _) => { Stroke = Outline; BackgroundColor = FillColor; StrokeThickness = 1.5; };
+        input.Focused += (_, _) => { Stroke = FinanceUi.Green; BackgroundColor = Color.FromArgb("#F2FBF6"); StrokeThickness = 2; };
+        input.Unfocused += (_, _) => { Stroke = Outline; BackgroundColor = FillColor; StrokeThickness = 1; };
         input.HandlerChanged += (_, _) => {
 #if WINDOWS
             if (input.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Control control)

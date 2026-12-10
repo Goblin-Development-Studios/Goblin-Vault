@@ -18,23 +18,23 @@ internal sealed class ScheduleEditor : VerticalStackLayout
         _unit = new Picker { ItemsSource = units.Select(u => L.T(u.ToString())).ToArray(),
             SelectedIndex = (int)(pattern?.Unit ?? ExpenseFrequency.Weekly) };
         _interval = Entry("1", (pattern?.Interval ?? 1).ToString(), true);
-        Children.Add(Field(L.T("Frequency"), _unit));
         var intervalLabel = Text("",13,Ink,true);
-        Children.Add(Stack(intervalLabel, _interval));
-        var weekdayRows = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+        var every = Stack(intervalLabel, InputSurface.Wrap(_interval));
+        every.Spacing = 6;
+        every.VerticalOptions = LayoutOptions.End;
+        Children.Add(Columns(212, Field(L.T("Frequency"), _unit), every));
+        var options = new List<View>();
         _defaultDay = pattern?.Weekdays is > 0 ? null : RepeatPattern.Weekday(start);
         var mask = pattern?.Weekdays is > 0 ? pattern.Weekdays : 1 << RepeatPattern.Weekday(start);
         for (var i = 0; i < 7; i++)
         {
             var title = L.LanguageCulture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)((i + 1) % 7));
             var choice = new CheckBox { IsChecked = (mask & (1 << i)) != 0 };
-            SemanticProperties.SetDescription(choice, title);
             _days.Add(choice);
-            var label = Text(title); label.VerticalOptions = LayoutOptions.Center;
-            var tap = new TapGestureRecognizer(); tap.Tapped += (_, _) => choice.IsChecked = !choice.IsChecked;
-            label.GestureRecognizers.Add(tap);
-            weekdayRows.Children.Add(new HorizontalStackLayout { Padding = new Thickness(0,0,10,0), Children = { choice, label } });
+            options.Add(CheckOption(choice, title));
         }
+        var weekdayRows = Columns(78, options.ToArray());
+        weekdayRows.ColumnSpacing = weekdayRows.RowSpacing = 4;
         Children.Add(weekdayRows);
         void Update()
         {

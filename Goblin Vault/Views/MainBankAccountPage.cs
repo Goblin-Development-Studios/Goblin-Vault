@@ -43,8 +43,7 @@ internal sealed class MainBankAccountPage : VaultPage
         var openingField = Field(L.T("Bank balance"), balance);
         var foreign = setup ? null : new ForeignStatementFields(openingField, bank?.StatementCurrency);
         body.Add(foreign?.View ?? openingField);
-        body.Add(Field(L.T("Statement balance date"), date));
-        body.Add(Field(L.T("When was this balance taken?"), timing));
+        body.Add(Columns(245, Field(L.T("Statement balance date"), date), Field(L.T("When was this balance taken?"), timing)));
         body.Add(Text(L.T("Choose End of day if the balance already includes that day’s salary and purchases."), 14, Muted));
 
         AccountAppearanceEditor? appearance = null;

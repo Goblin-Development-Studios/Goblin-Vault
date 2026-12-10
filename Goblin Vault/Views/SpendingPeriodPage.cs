@@ -30,16 +30,17 @@ public sealed class SpendingPeriodPage : FinancePage
             salaryField.IsVisible = mode.SelectedIndex == 2;
             dayField.IsVisible = mode.SelectedIndex == 1;
             info.IsVisible = mode.SelectedIndex == 2 && incomes.Length == 0;
-            info.Text = L.T("Add your recurring salary in Settings → Monthly planning → Income first.");
+            info.Text = L.T("Add your recurring salary in Settings → Income first.");
         }
         mode.SelectedIndexChanged += (_, _) => Update(); Update();
         var body = Body();
+        body.MaximumWidthRequest = 740;
         AddInfoHeading(body, L.T("Spending period"), L.T("Home, Expenses and Year use the same spending periods."));
         var accountingNote = L.T("A usual payday or start day on the 16th or later funds the following month. Confirmed salary periods start on the actual deposit date. Imported expenses keep their worksheet period.");
         var open = SpendingPeriod.For(store.Profile, today);
         var effective = new DatePicker { Date = open.End.AddDays(1).ToDateTime(TimeOnly.MinValue), Format = L.Current.DateFormat };
         var modeLabel = Text(L.T("Start a new period"), 13, Ink, true);
-        body.Add(Card(Stack(Info(modeLabel, L.T("Confirm your salary on Home. Its bank date starts a new period. Other deposits add income to the open period.") + "\n\n" + L.T("In shorter months the last day is used.") + "\n\n" + accountingNote), mode), dayField, salaryField, info, Field(L.T("Apply from"), effective), Button(L.T("Save"), async () => {
+        body.Add(Card(Stack(Info(modeLabel, L.T("Confirm your salary on Home. Its bank date starts a new period. Other deposits add income to the open period.") + "\n\n" + L.T("In shorter months the last day is used.") + "\n\n" + accountingNote), InputSurface.Wrap(mode)), dayField, salaryField, info, Field(L.T("Apply from"), effective), Button(L.T("Save"), async () => {
             if (mode.SelectedIndex == 2 && salary.SelectedIndex < 0) throw new ArgumentException(L.T("Choose a salary for this period."));
             if (effective.Date is not DateTime start) throw new ArgumentException(L.T("Choose a start date."));
             var from = DateOnly.FromDateTime(start);

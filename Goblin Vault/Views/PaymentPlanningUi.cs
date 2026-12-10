@@ -104,7 +104,7 @@ internal static class PaymentPlanningUi
             }));
         }
         else if (!plan.UsesPaydays && plan.Remaining > 0)
-            view.Add(Text(L.T("Add an expected payday in Settings → Monthly planning → Income to plan around salary dates."), 12, Muted));
+            view.Add(Text(L.T("Add an expected payday in Settings → Income to plan around salary dates."), 12, Muted));
         return view;
     }
 }

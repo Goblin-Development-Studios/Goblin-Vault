@@ -127,7 +127,7 @@ internal static class BudgetViews
         var name = Entry(L.T("Budget name"), preset?.Name);
         var limit = Entry("0.00", preset is null ? "" : Amount(preset.Limit), true);
         page.Form.Add(Text(L.Month(month), 18, bold:true));
-        page.Form.Add(Field(L.T("Budget name"), name)); page.Form.Add(Field(L.T("Period limit"), limit));
+        page.Form.Add(Columns(215, Field(L.T("Budget name"), name), Field(L.T("Period limit"), limit)));
         page.Form.Add(Text(L.T("Include purchases in these categories"), 15, bold:true));
         var taken = store.Profile.Budgets.Where(b => b.Month == month && b.AccountId == account && b.Id != existing?.Id)
             .SelectMany(b => b.Categories).ToHashSet();
@@ -141,14 +141,19 @@ internal static class BudgetViews
                 choices.Where(x => x.Value.IsChecked).Select(x => x.Key).ToArray());
             available.Text = L.F($"Available for this budget · {L.Money(ledger.Maximum(candidate,store.Profile.Budgets))}");
         }
+        var options = new List<View>();
         foreach (var cat in store.Profile.Categories.Where(c => !taken.Contains(c.Id) && (c.IsActive || existing?.Categories.Contains(c.Id) == true)))
         {
             var box = new CheckBox { IsChecked = preset?.Categories.Contains(cat.Id) == true };
-            SemanticProperties.SetDescription(box, cat.DisplayName);
-            var label = Text(cat.DisplayName); label.VerticalOptions = LayoutOptions.Center;
-            var tap = new TapGestureRecognizer(); tap.Tapped += (_,_) => box.IsChecked = !box.IsChecked; label.GestureRecognizers.Add(tap);
             box.CheckedChanged += (_,_) => ShowLimit();
-            choices.Add(cat.Id,box); page.Form.Add(new HorizontalStackLayout { Children = { box, label } });
+            choices.Add(cat.Id, box);
+            options.Add(CheckOption(box, cat.DisplayName));
+        }
+        if (options.Count > 0)
+        {
+            var categories = Columns(205, options.ToArray());
+            categories.RowSpacing = 2;
+            page.Form.Add(categories);
         }
         ShowLimit();
         void CheckCurrent()

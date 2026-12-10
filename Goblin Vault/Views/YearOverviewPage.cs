@@ -4,29 +4,45 @@ using static Goblin_Vault.Views.FinanceUi;
 
 namespace Goblin_Vault.Views;
 
-public sealed class YearOverviewPage : FinancePage
+public sealed class MonthReportPage : YearOverviewPage
+{
+    protected override string SectionRoute => "month";
+    public MonthReportPage() : base(false) { }
+}
+
+public class YearOverviewPage : FinancePage
 {
     protected override string SectionRoute => "year";
-    private const double MonthWidth = 340, MonthGap = 12;
-    private static readonly Color MonthColor = Color.FromArgb("#F3DFC7");
+    private const double MonthGap = 12, MinimumMonthWidth = 300;
+    private double _monthWidth = 340;
+    private static readonly Color MonthColor = Color.FromArgb("#DAEAE2");
     private static readonly Color PaidColor = Color.FromArgb("#DCEEDC");
     private static readonly Color TotalColor = Color.FromArgb("#EEF1EC");
     private int _year, _month;
     private DateOnly _lastCurrent;
-    private bool _wholeYear = DeviceInfo.Idiom == DeviceIdiom.Desktop, _categories;
+    private readonly bool _wholeYear;
+    private bool _categories;
     private ScrollView? _sheet;
     private double _scrollX, _scrollY;
     private bool _focusMonth = true;
 
     private static DateOnly CurrentMonth => SpendingPeriod.For(PersonalFinances.Instance.Profile, DateOnly.FromDateTime(DateTime.Today)).ReportMonth;
-    public YearOverviewPage()
+    public YearOverviewPage() : this(true) { }
+    protected YearOverviewPage(bool wholeYear)
     {
+        _wholeYear = wholeYear;
         _lastCurrent = CurrentMonth; _year = _lastCurrent.Year; _month = _lastCurrent.Month;
-        Prepare(this, L.T("Year overview")); RefreshWithAccount(this, Render);
+        Prepare(this, L.T("Analytics")); RefreshWithAccount(this, Render);
+    }
+
+    internal void FollowSelection(YearOverviewPage source)
+    {
+        _year = source._year; _month = source._month;
+        _focusMonth = true; _scrollY = 0; Render();
     }
     protected override void OnAppearing() { base.OnAppearing(); RenderIfChanged(Render); }
     private IReadOnlyList<YearReportRow> Report() => YearReport.Build(PersonalFinances.Instance,
-        PaymentPlanService.Instance.Book, FinanceWorkspaceService.Instance.Transactions, _year, SavingsGoalService.Instance.Movements);
+        PaymentPlanService.Instance.Book, FinanceWorkspaceService.Instance.Transactions, _year, SavingsGoalService.Instance.Movements, RecurringExpenseStore.Current.Plans);
     private void ChangeYear(int year)
     {
         _year = Math.Clamp(year, 1900, 9998);
@@ -37,7 +53,7 @@ public sealed class YearOverviewPage : FinancePage
     }
     private void Render()
     {
-        Prepare(this, L.T("Year overview"));
+        Prepare(this, L.T("Analytics"));
         var active = CurrentMonth;
         if (active != _lastCurrent && _year == _lastCurrent.Year && _month == _lastCurrent.Month)
         {
@@ -49,19 +65,18 @@ public sealed class YearOverviewPage : FinancePage
         var previous = CompactButton("Previous year", () => { ChangeYear(_year - 1); return Task.CompletedTask; });
         var next = CompactButton("Next year", () => { ChangeYear(_year + 1); return Task.CompletedTask; });
         previous.AutomationId = "year-previous"; next.AutomationId = "year-next";
-        foreach (var button in new[] { previous, next }) { button.Text = ""; button.WidthRequest = 40; }
-        var year = Text(_year.ToString(), 26, bold: true); year.VerticalOptions = LayoutOptions.Center;
-        var monthPicker = new Picker { Title = L.T("Month"), TextColor = Ink, FontSize = 14,
+        foreach (var button in new[] { previous, next }) { button.Text = ""; button.WidthRequest = 44; }
+        var year = Text(_year.ToString(), 19, bold: true); year.VerticalOptions = LayoutOptions.Center;
+        var monthPicker = new Picker { TextColor = Ink, FontSize = 14,
             ItemsSource = Enumerable.Range(1, 12).Select(m => L.Month(new(_year, m, 1), "MMMM")).ToArray(),
-            SelectedIndex = _month - 1, WidthRequest = 150, AutomationId = "year-month-picker" };
+            SelectedIndex = _month - 1, MinimumWidthRequest = 0, AutomationId = "year-month-picker" };
+        SemanticProperties.SetDescription(monthPicker, L.T("Month"));
         monthPicker.SelectedIndexChanged += async (_, _) => {
             if (monthPicker.SelectedIndex < 0) return;
             _month = monthPicker.SelectedIndex + 1;
-            if (_wholeYear && _sheet is not null) await _sheet.ScrollToAsync((_month - 1) * (MonthWidth + MonthGap), _scrollY, false);
+            if (_wholeYear && _sheet is not null) await _sheet.ScrollToAsync((_month - 1) * (_monthWidth + MonthGap), _scrollY, false);
             else { _scrollY = 0; Render(); }
         };
-        var mode = CompactButton(_wholeYear ? "One month" : "Year sheet", () => { _wholeYear = !_wholeYear; _focusMonth = true; Render(); return Task.CompletedTask; });
-        mode.AutomationId = "year-layout-mode";
         var categories = CompactButton(_categories ? "Hide categories" : "Show categories", () => { _categories = !_categories; Render(); return Task.CompletedTask; });
         var guide = CompactButton("How to read this", ShowGuide);
         guide.Text = ""; guide.ImageSource = AppIcons.Source(AppIcons.Info); guide.WidthRequest = 44;
@@ -72,9 +87,18 @@ public sealed class YearOverviewPage : FinancePage
             categories.Text = ""; categories.ImageSource = AppIcons.Source(AppIcons.Categories); categories.WidthRequest = 44;
             categories.BackgroundColor = _categories ? PaidColor : TotalColor;
         }
-        top.Add(Actions(previous, year, next,
-            CompactButton("This year", () => { ChangeYear(CurrentMonth.Year); return Task.CompletedTask; }),
-            guide, monthPicker, mode, categories));
+        var yearControls = new Grid { ColumnSpacing = 6,
+            ColumnDefinitions = { new(44), new(GridLength.Auto), new(44), new(GridLength.Star) } };
+        yearControls.Add(previous);
+        yearControls.Add(year, 1);
+        yearControls.Add(next, 2);
+        yearControls.Add(CompactButton("This year", () => { ChangeYear(CurrentMonth.Year); return Task.CompletedTask; }), 3);
+        var monthControls = new Grid { ColumnSpacing = 6,
+            ColumnDefinitions = { new(GridLength.Star), new(_wholeYear ? new GridLength(1.2, GridUnitType.Star) : new GridLength(44)), new(44) } };
+        monthControls.Add(InputSurface.Wrap(monthPicker));
+        monthControls.Add(categories, 1);
+        monthControls.Add(guide, 2);
+        top.Add(Columns(278, yearControls, monthControls));
         if (_wholeYear) top.Add(YearTotals(rows));
         if (PersonalFinances.Instance.Profile.HistoricalSavings.Any(s => s.Month.Year == _year))
             top.Add(Text(L.T("Imported plan · includes forecasts"), 12, Muted));
@@ -85,8 +109,8 @@ public sealed class YearOverviewPage : FinancePage
         var ledger = new ExpensePeriodLedger(PersonalFinances.Instance.Profile);
         foreach (var m in months)
         {
-            headers.ColumnDefinitions.Add(new(_wholeYear ? new GridLength(MonthWidth) : GridLength.Star));
-            table.ColumnDefinitions.Add(new(_wholeYear ? new GridLength(MonthWidth) : GridLength.Star));
+            headers.ColumnDefinitions.Add(new(_wholeYear ? new GridLength(_monthWidth) : GridLength.Star));
+            table.ColumnDefinitions.Add(new(_wholeYear ? new GridLength(_monthWidth) : GridLength.Star));
             var title = Text(L.Month(new(_year, m, 1), "MMMM"), 19, bold: true);
             title.VerticalOptions = LayoutOptions.Center;
             var dates = ledger.DatesLabel(new(_year, m, 1));
@@ -108,15 +132,54 @@ public sealed class YearOverviewPage : FinancePage
             await header.ScrollToAsync(e.ScrollX, 0, false);
         };
         var paper = new Grid { Margin = new Thickness(16, 0, 16, 12), RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
-        if (!_wholeYear) { paper.MaximumWidthRequest = 600; paper.HorizontalOptions = LayoutOptions.Fill; }
         paper.Add(header); paper.Add(sheet, 0, 1);
         var layout = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+        var position = _focusMonth ? _month - 1 : _scrollX / (_monthWidth + MonthGap);
+        var y = _scrollY;
+        _focusMonth = false;
+        var loaded = false;
+        void RestorePosition(double column, double offset)
+        {
+            sheet.Dispatcher.Dispatch(async () => {
+                if (_sheet != sheet || !sheet.IsLoaded) return;
+                var x = _wholeYear ? column * (_monthWidth + MonthGap) : 0;
+                await sheet.ScrollToAsync(x, offset, false);
+                await header.ScrollToAsync(sheet.ScrollX, 0, false);
+            });
+        }
+        layout.SizeChanged += (_, _) => {
+            if (layout.Width <= 0) return;
+            var margin = _wholeYear ? Gutter(layout.Width) : Inset(layout.Width, 740);
+            top.Padding = new Thickness(margin, 12, margin, 10);
+            paper.Margin = new Thickness(margin, 0, margin, 12);
+            // Use the same measured width for the fixed headings and scrollable
+            // cells. Preserve the first visible month when a window changes size.
+            var available = Math.Max(1, Math.Floor(layout.Width) - paper.Margin.HorizontalThickness);
+            if (!_wholeYear)
+            {
+                paper.WidthRequest = available;
+                headers.ColumnDefinitions[0].Width = table.ColumnDefinitions[0].Width = new GridLength(available);
+                return;
+            }
+            var count = Math.Clamp((int)((available + MonthGap) / (MinimumMonthWidth + MonthGap)), 1, months.Length);
+            var width = (available - (count - 1) * MonthGap) / count;
+            if (loaded && Math.Abs(width - _monthWidth) < .01) return;
+            if (loaded)
+            {
+                position = _scrollX / (_monthWidth + MonthGap);
+                y = _scrollY;
+            }
+            _monthWidth = width;
+            for (var i = 0; i < months.Length; i++)
+                headers.ColumnDefinitions[i].Width = table.ColumnDefinitions[i].Width = new GridLength(width);
+            if (loaded) RestorePosition(position, y);
+        };
+        if (!_wholeYear) paper.HorizontalOptions = LayoutOptions.Center;
         layout.Add(top); layout.Add(paper, 0, 1);
-        var x = _wholeYear ? (_focusMonth ? (_month - 1) * (MonthWidth + MonthGap) : _scrollX) : 0;
-        var y = _scrollY; _focusMonth = false;
-        sheet.Loaded += async (_, _) => {
-            if (_sheet != sheet) return;
-            await sheet.ScrollToAsync(x, y, false); await header.ScrollToAsync(sheet.ScrollX, 0, false);
+        sheet.Loaded += (_, _) => {
+            if (loaded) return;
+            loaded = true;
+            RestorePosition(position, y);
         };
         PageBody = layout;
     }
@@ -151,9 +214,11 @@ public sealed class YearOverviewPage : FinancePage
         Group("Income", m => rows.Where(r => (r.IncomeId.HasValue || r.IsBuiltIn && r.Label == "Money received") && r.Values[m - 1].HasValue).ToArray(), "Total income");
         var monthlyPayments = rows.Where(r => r.IsMonthlyPayment).ToArray();
         decimal ScheduledMonthly(int m) => monthlyPayments.Sum(r => r.Values[m - 1] ?? 0);
-        Group("Fixed costs", m => rows.Where(r => r.FixedCostId.HasValue && r.Values[m - 1].HasValue ||
+        Group("Fixed costs", m => rows.Where(r => r.FixedCostId.HasValue && !r.IsSubscription && r.Values[m - 1].HasValue ||
             r.IsMonthlyPayment && r.Values[m - 1] is > 0).ToArray(), "Total fixed costs",
             m => Value("Total fixed costs", m) + ScheduledMonthly(m));
+        Group("Subscriptions", m => rows.Where(r => r.IsSubscription && r.Values[m - 1].HasValue).ToArray(), "Total subscriptions");
+        Group("Recurring expenses", m => rows.Where(r => r.RepeatId.HasValue && r.Values[m - 1].HasValue).ToArray(), "Total recurring expenses");
         var saving = rows.Where(r => r.IsSavingAllocation).ToList();
         var extraSaving = Enumerable.Range(1, 12).Select(m => (decimal?)(Value("Goal-saving plan", m)
             - saving.Sum(r => r.Values[m - 1] ?? 0))).ToArray();
@@ -187,6 +252,8 @@ public sealed class YearOverviewPage : FinancePage
             }
         }
         Summary("Everyday expenses", m => Value("Everyday expenses", m));
+        if (rows.Any(r => r.RepeatId.HasValue && !r.IsEstimate))
+            Summary("Recurring expenses logged", m => Value("Recurring expenses logged", m));
         if (rows.Any(r => r.Label == "Bills marked paid" && r.Total != 0)) Summary("Bills marked paid", m => Value("Bills marked paid", m));
         Summary("Total expenses logged", m => Value("Total expenses logged", m));
         LineOf(m => {
@@ -199,7 +266,7 @@ public sealed class YearOverviewPage : FinancePage
         if (rows.Any(r => r.Label == "Everyday spending budget" && r.Total != 0))
             Summary("Everyday spending budget", m => Value("Everyday spending budget", m));
         var closing = YearReport.MonthEnds(PersonalFinances.Instance, PaymentPlanService.Instance.Book,
-            FinanceWorkspaceService.Instance.Transactions, _year, SavingsGoalService.Instance.Movements);
+            FinanceWorkspaceService.Instance.Transactions, _year, SavingsGoalService.Instance.Movements, RecurringExpenseStore.Current.Plans);
         var current = CurrentMonth;
         var availableNow = MonthlySpendingMoney.Build(PersonalFinances.Instance, FinanceWorkspaceService.Instance.Transactions,
             PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements, DateOnly.FromDateTime(DateTime.Today), RecurringExpenseStore.Current.Plans).Left;
@@ -244,6 +311,7 @@ public sealed class YearOverviewPage : FinancePage
             }, autoHeight: true);
         }
         Compare(_ => "Everyday expenses", m => m.Everyday);
+        Compare(_ => "Recurring expenses", m => m.Recurring);
         Compare(_ => "Bills & set-asides", m => m.Commitments);
         Compare(_ => "Total allocated", m => m.TotalAllocated);
         Compare(date => date < current ? "Left at month-end" : "Remaining so far", m => m.ConfirmedRemaining, remainder: true, confirmed: true);
@@ -268,8 +336,11 @@ public sealed class YearOverviewPage : FinancePage
         var paid = row.Paid?[month - 1];
         var adjusted = row.IncomeAdjusted?[month - 1] == true || row.FixedCostAdjusted?[month - 1] == true;
         var amount = (adjusted ? "• " : "") + L.Number(row.Values[month - 1] ?? 0);
-        var differentMonth = row.FixedCostId.HasValue && date != new DateOnly(_year, month, 1);
-        var cell = RowGrid(differentMonth ? $"{row.DisplayLabel} · {L.Month(date, "MMM")}" : row.DisplayLabel, paid == true ? PaidColor : Colors.White);
+        var invoice = row.InvoiceMonths?[month - 1] ?? date;
+        var differentMonth = row.FixedCostId.HasValue && (invoice != new DateOnly(_year, month, 1) || invoice != date);
+        var name = differentMonth ? $"{row.DisplayLabel} · {L.Month(invoice, invoice.Year == _year ? "MMM" : "MMM yyyy")}" : row.DisplayLabel;
+        if (row.RepeatId.HasValue) name = L.T(row.IsEstimate ? "Planned" : "Logged") + " · " + name;
+        var cell = RowGrid(name, paid == true ? PaidColor : row.IsEstimate ? Color.FromArgb("#FFFAEF") : Colors.White);
         if (row.IncomeId.HasValue || row.FixedCostId.HasValue)
         {
             var edit = CompactButton(amount, () => row.Deposits?[month - 1] is IncomeReceipt deposit
@@ -299,8 +370,11 @@ public sealed class YearOverviewPage : FinancePage
         if (row.FixedCostId is Guid cost && paid.HasValue)
         {
             var action = L.T(paid.Value ? "Paid · Edit date" : "Mark paid");
-            var status = CompactButton(paid.Value ? "☑" : "☐", () => MonthlyFixedCostEditor.PaymentDate(this, cost, date, Render));
-            status.Padding = 0; status.FontSize = 21; status.TextColor = Green;
+            var status = CompactButton("", () => MonthlyFixedCostEditor.PaymentDate(this, cost, date, Render));
+            if (paid.Value) status.ImageSource = AppIcons.Source(AppIcons.Check, Green, 21);
+            else { status.Text = "☐"; status.FontSize = 21; }
+            status.Padding = 0; status.TextColor = Green;
+            status.MinimumHeightRequest = Math.Min(48, height);
             status.BackgroundColor = Colors.Transparent; status.BorderWidth = 0;
             status.AutomationId = $"fixed-paid-{cost:N}-{date:yyyy-MM}";
             ToolTipProperties.SetText(status, action);
@@ -359,8 +433,8 @@ public sealed class YearOverviewPage : FinancePage
     private static Border PaperRow(View content) => new() { Content = content, Stroke = Line, StrokeThickness = 0.5, Padding = 0, BackgroundColor = Colors.White };
     private static Button CompactButton(string label, Func<Task> action)
     {
-        var button = Button(L.T(label), action); button.MinimumHeightRequest = DeviceInfo.Idiom == DeviceIdiom.Phone ? 48 : 38; button.MinimumWidthRequest = 0;
-        button.Padding = new Thickness(10, 4); button.FontSize = 13; button.CornerRadius = 6;
+        var button = Button(L.T(label), action); button.MinimumHeightRequest = 48; button.MinimumWidthRequest = 0;
+        button.Padding = new Thickness(10, 4); button.FontSize = 13; button.CornerRadius = 10;
         ToolTipProperties.SetText(button, L.T(label)); SemanticProperties.SetDescription(button, L.T(label)); return button;
     }
     private static void AlignAmount(Button button)
@@ -391,8 +465,10 @@ public sealed class YearOverviewPage : FinancePage
     private static Label YearTotals(IReadOnlyList<YearReportRow> rows, bool guide = false)
     {
         var fixedCosts = L.Money(Total(rows, "Total fixed costs") + rows.Where(r => r.IsMonthlyPayment).Sum(r => r.Total));
-        var expenses = L.Money(Total(rows, "Total expenses logged"));
-        string Caption(string income) => L.F($"Year totals · Income {income} · Fixed costs {fixedCosts} · Expenses {expenses}");
+        var subscriptions = L.Money(Total(rows, "Total subscriptions"));
+        var recurring = L.Money(Total(rows, "Total recurring expenses"));
+        var everyday = L.Money(Total(rows, "Everyday expenses"));
+        string Caption(string income) => L.F($"Year totals · Income {income} · Fixed costs {fixedCosts} · Subscriptions {subscriptions} · Recurring expenses {recurring} · Everyday expenses {everyday}");
         return IncomeVisibility.Protect(Text(Caption(L.Money(Total(rows, "Total income"))), guide ? 16 : 13,
             guide ? Ink : Muted, guide), Caption(IncomeVisibility.Mask));
     }
@@ -401,8 +477,8 @@ public sealed class YearOverviewPage : FinancePage
         var form = new FinanceFormPage(L.T("How to read this"));
         var rows = Report();
         form.Form.Add(YearTotals(rows, true));
-        form.Form.Add(Text(L.T("Each month has its own income, fixed costs, saving set-asides and expense totals, like your spreadsheet."), 16));
-        form.Form.Add(Text(L.T("Click income or fixed-cost amounts to adjust that month only. The checkbox changes paid status; green and a check mean paid. A dot marks a monthly adjustment.")));
+        form.Form.Add(Text(L.T("Tap an income, fixed cost or subscription amount to adjust one month. A green check means paid. A dot marks an adjustment."), 16));
+        form.Form.Add(Text(L.T("Recurring expenses show logged purchases and remaining estimates separately. Logging a purchase replaces the estimate. Only actual purchases count in Total expenses logged.")));
         form.Form.Add(Text(L.T("Expenses follow your spending period. Imported expenses keep their original worksheet. The summary deducts expenses, fixed costs, bills, set-asides and net transfers from the income for that period.")));
         form.Form.Add(Text(L.T("The arrows compare consecutive periods. Green means lower costs or more money left. Percentage changes use the previous period as their baseline.")));
         form.Form.Add(Text(L.T("The imported yearly plan includes forecasts. Saving set-asides are separate from spending; their green marks mean set aside. Target balances are the original workbook snapshot, not today's balances.")));

@@ -11,6 +11,8 @@ public class VaultPage : ContentPage
     private readonly Grid _header;
     private readonly Button _settings;
     private readonly Image _brand;
+    private readonly Label _title;
+    private View? _desktopBar;
 
     public VaultPage() : this(true) { }
 
@@ -38,7 +40,7 @@ public class VaultPage : ContentPage
             HeightRequest = 42, WidthRequest = 42, InputTransparent = true };
         AutomationProperties.SetIsInAccessibleTree(_brand, false);
         var leading = new Grid { WidthRequest = 44, Children = { _brand, _back } };
-        var title = Text("", 20, Colors.White, true);
+        var title = _title = Text("", 20, Colors.White, true);
         title.AutomationId = "page-title";
         title.SetBinding(Label.TextProperty, new Binding(nameof(Title), source: this));
         title.LineBreakMode = LineBreakMode.TailTruncation;
@@ -46,20 +48,22 @@ public class VaultPage : ContentPage
         SemanticProperties.SetHeadingLevel(title, SemanticHeadingLevel.Level1);
         _settings = HeaderButton(AppIcons.Settings, "Settings", "settings-menu");
         _settings.IsVisible = showSettings && this is not (SettingsDirectoryPage or GettingStartedPage);
+#if WINDOWS
+        _settings.Clicked += (_, _) => SettingsDirectoryPage.Open(this, _settings);
+#else
         _settings.Clicked += async (_, _) => {
             _settings.IsEnabled = false;
             try { await SettingsDirectoryPage.Open(this); }
             catch (Exception ex) { await DisplayAlertAsync(L.T("Could not complete this"), ex.Message, L.T("OK")); }
             finally { _settings.IsEnabled = true; }
         };
+#endif
         _header = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
             BackgroundColor = Pine, Padding = new Thickness(16, 6), MinimumHeightRequest = 60, ColumnSpacing = 10 };
         _header.Add(leading); _header.Add(title, 1); _header.Add(_settings, 2);
         _header.SizeChanged += (_, _) => {
             if (_header.Width <= 0) return;
-            var right = Gutter(_header.Width);
-            var left = Math.Max(right, (_header.Width - BodyWidth) / 2 + right);
-            _header.Padding = new Thickness(left, 6, right, 6);
+            _header.Padding = new Thickness(Inset(_header.Width), 6);
         };
         var grid = new Grid { RowDefinitions = { new(GridLength.Auto), new(1), new(GridLength.Star) } };
         grid.Add(_header);
@@ -97,6 +101,14 @@ public class VaultPage : ContentPage
         else { _header.ColumnDefinitions.Add(new(GridLength.Auto)); Grid.SetColumn(_settings, 3); }
         _info = InfoSheet.Trigger(Title, explanation, Brass);
         _header.Add(_info, 2);
+    }
+
+    protected void SetDesktopBar(View? bar)
+    {
+        if (_desktopBar != null) _header.Remove(_desktopBar);
+        _desktopBar = bar;
+        _title.IsVisible = bar == null;
+        if (bar != null) _header.Add(bar, 1);
     }
 
     internal void SetSurface(View view)

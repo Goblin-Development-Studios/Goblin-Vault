@@ -4,7 +4,7 @@
 
 Goblin Vault is a personal finance app for Android and Windows from **Goblin Development Studios**. It started with a spreadsheet and one everyday question. *After the bills, how much can I spend until payday?*
 
-[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.24/goblin_vault_0.9.24.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.24)
+[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.25/goblin_vault_0.9.25.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.25)
 
 ## A payday-to-payday view
 
@@ -12,11 +12,11 @@ Goblin Vault is a personal finance app for Android and Windows from **Goblin Dev
 | --- | --- |
 | See what you can spend | **Home** shows how much remains in your spending period after confirmed income, spending and reserved costs. Choose when your period starts, including the day your salary arrives. |
 | Record a shopping trip | **Expenses** lets you scan a receipt or enter it yourself. A single receipt can split groceries, snacks and household items across categories. You can also record a repayment or repeat a purchase on selected days. |
-| Put money aside for a bill | **Payments** lets you choose a reserve account and track each transfer. **Savings** tracks progress toward a goal. |
+| Put money aside for a bill | **Plans → Bills** lets you choose a reserve account and track each transfer. **Plans → Goals** tracks progress toward a savings goal. |
 | See what you own | **Capital** brings together bank balances, broker cash, holdings and physical assets. Tap a chart slice to open it, or refresh market-linked prices from the total. |
-| Compare periods | **Year** shows income, fixed costs, everyday spending and what remained at the end of each period. |
+| Compare periods | **Analytics → Year** shows income, fixed costs, subscriptions, recurring expenses, everyday spending and what remained at the end of each period. |
 
-On phones, **Activity** groups expenses and the year view. **Plans** groups payments and savings goals. Open an account under **Capital** to compare its running balance with your statement.
+On phone and desktop, **Home** shows your remaining spending money. Search transactions in **Activity**, explore spending charts and reports in **Analytics**, and manage bills, subscriptions and savings goals in **Plans**. Open an account under **Capital** to compare its running balance with your statement.
 
 Budgets are optional. Add one to an everyday account when you want a limit for categories such as lunch or groceries. The in-app **Getting started** walkthrough lets you try the controls and skip steps. The interface is available in English, German and Italian.
 

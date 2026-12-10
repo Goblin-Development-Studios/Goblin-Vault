@@ -70,6 +70,40 @@ public sealed class ExpensePeriodLedger(FinanceProfile profile)
         }
     }
 
+    public sealed record Repeat(Guid Id, string Name, DateOnly Period, decimal Amount, Guid? Account, Guid? ExpenseId);
+
+    // Use the same occurrence IDs as Home. A confirmed purchase replaces its estimate,
+    // even if its final price, account or posting date differs from the schedule.
+    public IEnumerable<Repeat> Repeats(IReadOnlyCollection<RecurringExpense> plans, IEnumerable<Transaction> transactions,
+        DateOnly first, DateOnly last, DateOnly today)
+    {
+        var templates = plans.ToDictionary(p => p.Id);
+        var approved = transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved).ToArray();
+        foreach (var t in approved.Where(t => !t.IsPlannedPayment))
+        {
+            var id = RecurringExpense.ScheduleId(t, templates);
+            if (id is null) continue;
+            var period = MonthFor(t);
+            if (period < first || period > last) continue;
+            var plan = templates.GetValueOrDefault(id.Value);
+            var name = !string.IsNullOrWhiteSpace(plan?.Description) ? plan.Description : plan?.Merchant ?? t.CounterpartyDisplay;
+            yield return new(id.Value, name, period, t.AmountChf, t.AccountId, t.Id);
+        }
+
+        var current = SpendingPeriod.For(profile, today);
+        if (last < current.ReportMonth || plans.Count == 0) yield break;
+        var range = DateRange(first, last);
+        var logged = RecurringExpense.LoggedIds(approved);
+        foreach (var plan in plans)
+        foreach (var due in plan.Dates(range.Start > current.Start ? range.Start : current.Start, range.End))
+        {
+            var period = MonthForDueDate(due);
+            if (period < first || period > last || logged.Contains(plan.ExpenseId(due))) continue;
+            yield return new(plan.Id, string.IsNullOrWhiteSpace(plan.Description) ? plan.Merchant : plan.Description,
+                period, plan.AmountChf, plan.AccountId, null);
+        }
+    }
+
     public sealed record Bill(Guid PlanId, DateOnly DuePeriod, DateOnly SpendingPeriod, decimal Amount, decimal Unfunded, bool Paid);
 
     public IEnumerable<Bill> Bills(PaymentBook book, DateOnly first, DateOnly last)

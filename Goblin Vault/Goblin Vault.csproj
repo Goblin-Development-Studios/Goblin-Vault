@@ -28,8 +28,8 @@
 		<ApplicationId>com.imperium.goblinvault</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>0.9.24</ApplicationDisplayVersion>
-		<ApplicationVersion>34</ApplicationVersion>
+		<ApplicationDisplayVersion>0.9.25</ApplicationDisplayVersion>
+		<ApplicationVersion>35</ApplicationVersion>
 		<!-- NuGet needs the same version even while Visual Studio evaluates targets
 		     whose MAUI package imports have not been restored yet. -->
 		<Version>$(ApplicationDisplayVersion)</Version>

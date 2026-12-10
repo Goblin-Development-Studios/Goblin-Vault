@@ -86,18 +86,31 @@ public sealed record SpendingPeriod(DateOnly Start, DateOnly End, DateOnly Templ
         {
             foreach (var receipt in history[plan.Id])
                 yield return (plan, receipt.DueDate, receipt);
-            var first = plan.DueMonthOnly ? ReportMonth : Start;
-            var last = plan.DueMonthOnly ? ReportMonth.AddMonths(1).AddDays(-1) : End;
-            foreach (var bill in PersonalFinanceMath.Occurrences(plan, first, last))
+            foreach (var bill in UnpaidBills(plan))
                 yield return (plan, bill.DueDate, null);
         }
+    }
+
+    // Home and its calculation use the same outstanding occurrences. Only an
+    // active monthly plan rolls forward. Archived plans keep their original dates.
+    internal IEnumerable<PaymentOccurrence> UnpaidBills(PaymentPlan plan)
+    {
+        if (plan.RepeatMonths != 1) return PersonalFinanceMath.Occurrences(plan, Start, End);
+        var first = plan.DueMonthOnly ? ReportMonth : Start;
+        var last = plan.DueMonthOnly ? ReportMonth.AddMonths(1).AddDays(-1) : End;
+        if (!plan.IsFinished && plan.NextDueDate < first) first = plan.NextDueDate;
+        return PersonalFinanceMath.Occurrences(plan, first, last);
     }
 
     public IEnumerable<(DateOnly Month, MonthlyFixedCostEntry Cost)> FixedCosts(FinanceProfile p)
     {
         // Month-only costs already carry their worksheet month, just like month-only expenses.
         var months = new HashSet<DateOnly> { ReportMonth };
-        for (var month = MonthOf(Start); month <= End; month = month.AddMonths(1)) months.Add(month);
+        var carryFrom = p.FixedCostCarryFrom;
+        var firstMonth = MonthOf(carryFrom is DateOnly from && from < Start ? from : Start);
+        var firstInvoicePeriod = carryFrom is DateOnly since ? For(p, since).ReportMonth : (DateOnly?)null;
+        if (firstInvoicePeriod is DateOnly first && first < firstMonth) firstMonth = first;
+        for (var month = firstMonth; month <= End; month = month.AddMonths(1)) months.Add(month);
         foreach (var status in p.FixedCostStatuses.Where(s => s.Paid && s.PaidOn >= Start && s.PaidOn <= End)) months.Add(status.Month);
         var paid = p.FixedCostStatuses.Where(s => s.Paid).ToDictionary(s => s.Id);
         foreach (var month in months.Order())
@@ -105,8 +118,11 @@ public sealed record SpendingPeriod(DateOnly Start, DateOnly End, DateOnly Templ
         {
             if (row.Amount == 0) continue;
             paid.TryGetValue(FixedCostStatus.Key(row.ItemId, month), out var status);
-            var date = status?.PaidOn ?? (row.ExpectedDay is int day ? PaydayPlanning.OnDay(month, day) : (DateOnly?)null);
-            if (date.HasValue ? date >= Start && date <= End : month == ReportMonth) yield return (month, row);
+            var date = status?.PaidOn ?? row.DueDate(month);
+            var inPeriod = date.HasValue ? date >= Start && date <= End : month == ReportMonth;
+            var outstanding = status == null && (date.HasValue ? date >= carryFrom && date < Start
+                : month >= firstInvoicePeriod && month < ReportMonth);
+            if (inPeriod || outstanding) yield return (month, row);
         }
     }
 }

@@ -89,5 +89,35 @@ internal static class IncomingPaymentChecks
         check(!wire.ToString().Contains("TWINT dinner") && restored.IncomingPayments.SequenceEqual(store.Profile.IncomingPayments) &&
             restored.MainAccount!.IsClosingBalance && restored.FundAccounts.Single().ClosingDate == payday,
             "encrypted sync round-trips the dated account balances and itemized one-off payments");
+
+        var gifts = new Category { Name = "Gifts" };
+        var tracker = new FinanceProfileStore(Path.Combine(root, "shared-purchase.json"), initial with { Categories = [dining, gifts] });
+        var meal = new Transaction { Date = payday, AmountChf = 61, Category = dining, ReviewStatus = ReviewStatus.Approved,
+            Items = [new() { ProductName = "Meals", AmountChf = 45.75m, CategoryId = dining.Id },
+                     new() { ProductName = "Gift meal", AmountChf = 15.25m, CategoryId = gifts.Id }] };
+        var a = new OwedShare(Guid.NewGuid(), "Person A", "Lunch", 15.25m, meal.Id);
+        var b = a with { Id = Guid.NewGuid(), Person = "Person B" };
+        tracker.SaveShare(a, null); tracker.SaveShare(b, null);
+        check(MonthlySpendingMoney.Build(tracker.Profile, [meal], new(), [], payday).Left == -61,
+            "expected payments do not count as cash");
+        var partial = repayment with { ExpenseId = meal.Id, Amount = 13, ShareId = a.Id, RepaymentCategoryId = dining.Id };
+        tracker.SaveMoneyIn(partial, null);
+        var spending = new PeriodBudgets(SpendingPeriod.For(tracker.Profile, payday),
+            MonthlySpendingMoney.Build(tracker.Profile, [meal], new(), [], payday), tracker.Profile, [meal], [], payday);
+        check(a.Remaining(tracker.Profile) == 2.25m && b.Remaining(tracker.Profile) == 15.25m &&
+            spending.Charges.Single(c => c.Category == gifts.Id).Purchase.Amount == 15.25m &&
+            spending.Charges.Single(c => c.Category == dining.Id).Purchase.Amount == 32.75m, "repayment reduces one person's share and the selected budget category");
+        var second = partial with { Id = Guid.NewGuid(), Amount = 2.25m };
+        tracker.SaveMoneyIn(second, null);
+        check(a.Remaining(tracker.Profile) == 0, "multiple repayments settle one share");
+        tracker.DeleteMoneyIn(second);
+        check(a.Remaining(tracker.Profile) == 2.25m, "removing a mistaken repayment reopens the balance");
+        var encrypted = cipher.Create(new JsonObject { ["v1"] = new JsonObject { ["financeProfile"] = JsonSerializer.SerializeToNode(tracker.Profile) } });
+        var synced = cipher.ReadFull(encrypted)["v1"]!["financeProfile"]!.Deserialize<FinanceProfile>()!;
+        check(!encrypted.ToString().Contains(a.Person) && synced.OwedShares.SequenceEqual(tracker.Profile.OwedShares) && a.Remaining(synced) == 2.25m,
+            "names, shares and repayment links survive encrypted sync");
+        tracker.DeleteShare(a);
+        check(tracker.Profile.IncomingPayments.Single() == (partial with { ShareId = null }) && tracker.Profile.OwedShares.Single() == b,
+            "removing a tracked share keeps the payment and original purchase link");
     }
 }

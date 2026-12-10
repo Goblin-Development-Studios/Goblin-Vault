@@ -50,7 +50,7 @@ internal static class AppIcons
     public static string? ForAction(string text)
     {
         (string Glyph, string[] Labels)[] actions = [
-            (Add, ["+", "Add account", "New transfer", "+ Add expense", "+ Add payment", "+ New savings goal", "+ Add income", "+ Add fixed cost", "+ Add category", "Add savings", "Add another product", "Add missing products"]),
+            (Add, ["+", "Add account", "Add physical asset", "Add recurring expense", "+ Add subscription", "Add a share", "New transfer", "+ Add expense", "+ Add payment", "+ New savings goal", "+ Add income", "+ Add fixed cost", "+ Add category", "Add savings", "Add another product", "Add missing products"]),
             (Scan, ["Scan receipt", "Read receipt again"]), (Camera, ["Take photo"]), (Image, ["Choose photo"]),
             (Edit, ["Edit", "Edit expense", "Edit goal", "Rename", "Edit optional plans", "Edit this month's income", "Edit this month's fixed costs", "Edit amount"]),
             (History, ["Edit / history", "View purchases"]), (Delete, ["Delete account", "Delete transfer", "Delete item", "Delete payment record", "Delete", "Delete expense", "Remove product"]),
@@ -59,9 +59,9 @@ internal static class AppIcons
             (Check, ["Mark paid"]), (Close, ["Cancel"]), (SignOut, ["Sign out"]),
             (Previous, ["Previous month", "Previous year"]), (Next, ["Next month", "Next year"]),
             (Undo, ["Undo payment", "Undo contribution", "Restore", "Use usual income", "Use usual amount"]),
-            (Income, ["Manage usual income"]),
+            (Income, ["Manage usual income", "Add money received"]),
             (Expenses, ["Open expenses"]),
-            (Payments, ["Manage in Payments", "Manage upcoming payments", "Review payments", "View payment calendar"]),
+            (Payments, ["Manage in Plans", "Manage upcoming payments", "Review payments", "View payment calendar"]),
             (Plans, ["Manage fixed costs", "Manage usual fixed costs"]), (Month, ["This month"])
         ];
         return actions.FirstOrDefault(a => a.Labels.Any(label => text == label || text == L.T(label))).Glyph;

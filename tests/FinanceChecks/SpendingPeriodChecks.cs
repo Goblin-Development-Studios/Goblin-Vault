@@ -37,8 +37,8 @@ internal static class SpendingPeriodChecks
         var result = At(dec);
         check(Period(dec).Start == pay && Period(dec).End == dec.AddDays(21) && Period(pay).ReportMonth == dec && result.Received == 2025,
             "December continues the November deposit and a secondary income does not restart the cycle");
-        check(result.FixedCosts == 820 && result.Everyday == 115 && result.OpeningOverdraft == 100 && result.Bills == 35 && result.Left == 955,
-            "salary cycle includes exact dates and explicitly period-only expenses, overrides and one opening overdraft");
+        check(result.FixedCosts == 820 + 50 + 15 && result.Everyday == 115 && result.OpeningOverdraft == 100 && result.Bills == 35 && result.Left == 890,
+            "salary cycle reserves its fixed costs and two unpaid November charges, with one opening overdraft");
         check(At(nov.AddDays(29)).Left == result.Left - 25 + 15, "calendar rollover only changes the new day's transactions");
         check(Period(dec.AddDays(23)).Start == pay, "passing expected payday cannot reset money before confirmation");
         var early = dec.AddDays(20);
@@ -94,6 +94,14 @@ internal static class SpendingPeriodChecks
         var nextBill = new PaymentPlan { Name = "ChatGPT", AmountChf = 19.40m, FirstDueDate = dec.AddMonths(1).AddDays(9), RepeatMonths = 1 };
         check(!decemberPeriod.MonthlyBills(new() { Plans = [nextBill] }).Any(),
             "January's legacy subscription is absent from the December Home checklist");
+        var behind = nextBill with { FirstDueDate = nov.AddMonths(-1).AddDays(9), SavedChf = 10m };
+        var arrears = new PaymentBook { Plans = [behind] };
+        check(decemberPeriod.MonthlyBills(arrears).Select(b => b.Due).SequenceEqual(
+            new[] { nov.AddMonths(-1).AddDays(9), nov.AddDays(9), dec.AddDays(9) })
+            && MonthlySpendingMoney.Build(subscriptions, [], arrears, [], dec).Bills == 48.20m,
+            "older monthly plans carry unpaid instalments and deduct existing funding just once");
+        check(!decemberPeriod.MonthlyBills(new() { Plans = [behind with { ArchivedFrom = nov }] }).Any(),
+            "archived legacy bills do not reappear as arrears");
         var oldBill = nextBill with { FirstDueDate = nov.AddDays(9), PaidOccurrences = 2 };
         var paidBill = new PaymentRecord { PlanId = oldBill.Id, DueDate = dec.AddDays(9), PaidDate = dec.AddDays(10), AmountChf = 19.40m };
         check(decemberPeriod.MonthlyBills(new() { Plans = [oldBill], History = [paidBill] }).Single().Receipt == paidBill,

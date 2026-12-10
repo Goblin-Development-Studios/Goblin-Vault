@@ -19,11 +19,13 @@ public sealed class SavingsPage : FinancePage
         var body = Body();
         var addGoal = Button(L.T("+ New savings goal"), () => Edit(null), true);
         addGoal.AutomationId = "add-savings-goal";
-        body.Add(addGoal);
+        OnDarkCard(addGoal);
         var recommended = _service.Goals.Where(g => g.DueDate.HasValue && g.FundedChf.HasValue)
             .Sum(g => MonthlySaving(g.TargetChf, g.FundedChf!.Value, today, g.DueDate!.Value));
-        body.Add(Card(Info(Text(L.T("Monthly goal contributions"), 14, Muted), L.T("Based on goals with a date and a known saved balance.")), Text(Money(recommended), 28, bold: true),
-            Text(L.F($"Monthly saving for goals · {Money(PersonalFinances.Instance.ForMonth(today).GoalSaving)}"), 13, Muted)));
+        var summary = Stack(Info(Text(L.T("Monthly goal contributions"), 16, Brass, true),
+            L.T("Based on goals with a date and a known saved balance.")), Text(Money(recommended), 32, Colors.White, true),
+            Text(L.F($"Monthly saving for goals · {Money(PersonalFinances.Instance.ForMonth(today).GoalSaving)}"), 14, Colors.White));
+        body.Add(BalanceCard(WithActions(summary, addGoal, 600)));
         if (_service.Goals.Count == 0) body.Add(Card(Text(L.T("Start with something you care about"), 20, bold: true), Text(L.T("Choose a target and, if useful, a date. We'll calculate how much to save each month."), 14, Muted)));
         foreach (var goal in _service.Goals.OrderBy(g => g.OpenChf <= 0).ThenBy(g => g.DueDate ?? DateOnly.MaxValue))
         {
@@ -32,11 +34,12 @@ public sealed class SavingsPage : FinancePage
                 : !goal.DueDate.HasValue ? L.T("Add a target date for a monthly saving plan.")
                 : goal.DueDate < today ? L.F($"Target date passed · {Money(Math.Max(0, goal.TargetChf - goal.FundedChf.Value))} still to save.")
                 : L.F($"Save {Money(MonthlySaving(goal.TargetChf, goal.FundedChf.Value, today, goal.DueDate.Value))} per month to reach your target.");
-            body.Add(Card(Text(goal.Name, 22, bold: true),
+            var details = Stack(Text(goal.Name, 20, bold: true),
                 Text(L.F($"{(goal.FundedChf.HasValue ? Money(goal.FundedChf.Value) : L.T("Balance unknown"))} of {Money(goal.TargetChf)}"), 17),
                 new ProgressBar { Progress = goal.ProgressRatio, ProgressColor = Green },
-                Text(goal.DueDate.HasValue ? L.F($"Target: {L.Date(goal.DueDate.Value)}") : L.T("No target date"), 13, Muted), Text(guidance, 14, Muted),
-                Actions(Button(L.T("Add savings"), () => Contribute(goal), true), Button(L.T("Edit goal"), () => Edit(goal)))));
+                Text(goal.DueDate.HasValue ? L.F($"Target: {L.Date(goal.DueDate.Value)}") : L.T("No target date"), 13, Muted), Text(guidance, 14, Muted));
+            body.Add(Card(WithActions(details, ActionGrid(Button(L.T("Add savings"), () => Contribute(goal), true),
+                Button(L.T("Edit goal"), () => Edit(goal))), 655, 330)));
         }
         var history = _service.Movements.OrderByDescending(m => m.Date).ThenByDescending(m => m.CreatedAt).ToArray();
         if (history.Length > 0) body.Add(Text(L.T("Recent contributions"), 20, bold: true));

@@ -123,7 +123,7 @@ public partial class App : Application
         if (!File.Exists(legacy) || File.Exists(decision)) return;
         // Only offer importing into an empty account. Never silently overwrite an existing account.
         if (FinanceWorkspaceService.Instance.Transactions.Count > 0 || PersonalFinances.Instance.Profile.Items.Count > 0
-            || PersonalFinances.Instance.Profile.IncomeReceipts.Count > 0 || PersonalFinances.Instance.Profile.IncomingPayments.Count > 0 || PersonalFinances.Instance.Profile.MainAccount is not null || PersonalFinances.Instance.Profile.FundAccounts.Count > 0 || PersonalFinances.Instance.Profile.PhysicalAssets.Count > 0 || PaymentPlanService.Instance.Book.Plans.Count > 0 || SavingsGoalService.Instance.Goals.Count > 0) return;
+            || PersonalFinances.Instance.Profile.IncomeReceipts.Count > 0 || PersonalFinances.Instance.Profile.IncomingPayments.Count > 0 || PersonalFinances.Instance.Profile.OwedShares.Count > 0 || PersonalFinances.Instance.Profile.MainAccount is not null || PersonalFinances.Instance.Profile.FundAccounts.Count > 0 || PersonalFinances.Instance.Profile.PhysicalAssets.Count > 0 || PaymentPlanService.Instance.Book.Plans.Count > 0 || SavingsGoalService.Instance.Goals.Count > 0) return;
         if (!await page.DisplayAlertAsync(L.T("Keep your existing records?"),
             L.T("This device has records from the previous version. Add them to this account? The original files will be kept."), L.T("Add my records"), L.T("Not now"))) return;
         var folder = AccountData.DirectoryPath;

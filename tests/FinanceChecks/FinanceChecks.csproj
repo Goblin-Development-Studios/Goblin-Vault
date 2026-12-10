@@ -37,6 +37,7 @@
     <Compile Include="../../Goblin Vault/Services/StarterExpenseCategories.cs" />
     <Compile Include="../../Goblin Vault/Models/Category.cs" Link="Category.cs" />
     <Compile Include="../../Goblin Vault/Services/AccountActivity.cs" />
+    <Compile Include="../../Goblin Vault/Services/ActivityLedger.cs" />
     <Compile Include="../../Goblin Vault/Services/MainAccountStatement.cs" />
     <Compile Include="../../Goblin Vault/Services/MonthlySpendingMoney.cs" />
     <Compile Include="../../Goblin Vault/Services/SpendingPeriod.cs" />
@@ -57,6 +58,7 @@
     <Compile Include="../../Goblin Vault/Services/PaydayPlanning.cs" Link="PaydayPlanning.cs" />
     <Compile Include="../../Goblin Vault/Services/MonthlyIncome.cs" Link="MonthlyIncome.cs" />
     <Compile Include="../../Goblin Vault/Services/MonthlyFixedCosts.cs" Link="MonthlyFixedCosts.cs" />
+    <Compile Include="../../Goblin Vault/Services/SubscriptionPlanner.cs" />
     <Compile Include="../../Goblin Vault/Services/PayingAccountSuggestions.cs" />
     <Compile Include="../../Goblin Vault/Services/PaymentPlanService.cs" Link="PaymentPlanService.cs" />
     <Compile Include="../../Goblin Vault/Services/IReceiptOcrParserService.cs" Link="IReceiptOcrParserService.cs" />

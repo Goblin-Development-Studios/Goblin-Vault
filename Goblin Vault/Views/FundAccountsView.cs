@@ -38,38 +38,34 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             note: entries.Any(e => e.Amount < 0) ? L.T("The pie shows positive balances. Overdrafts reduce total capital.") : null);
         chart.AutomationId = "capital-breakdown";
         body.Add(chart);
-        var manage = Text(L.T("Manage accounts and assets"), 23, bold: true);
-        manage.Margin = new Thickness(0, 14, 0, 0);
+        var manage = Text(L.T("Accounts"), 23, bold: true);
         SemanticProperties.SetHeadingLevel(manage, SemanticHeadingLevel.Level2);
-        body.Add(manage);
         var addAccount = Button(L.T("Add account"), () => EditAccount(null), true);
         addAccount.AutomationId = "capital-add-account";
-        body.Add(Actions(addAccount,
-            Button(L.T("Account categories"), ManageCategories)));
+        body.Add(WithActions(manage, ActionGrid(addAccount, Button(L.T("Account categories"), ManageCategories)), 620, 416));
         foreach (var group in accounts.GroupBy(a => a.Category).OrderBy(g => AccountPresentation.CategoryName(g.Key)))
         {
             var section = Stack(Text(AccountPresentation.CategoryName(group.Key), 19, bold: true));
             foreach (var account in group.OrderBy(a => a.Name))
             {
                 var button = Button("", () => OpenAccount(account.Id));
-                button.Text = account.Name;
                 button.AutomationId = account.Id is Guid id ? $"capital-account-{id:N}" : "capital-main-account";
                 if (FundBalances.IsSpending(Profile, account.Id)) button.StyleId = "guide-everyday-account";
                 else if (Profile.FundAccounts.Any(f => f.Id == account.Id && f.Investment)) button.StyleId = "guide-investment-account";
-                button.ImageSource = AccountPresentation.Icon(account.Look);
-                button.ContentLayout = new Microsoft.Maui.Controls.Button.ButtonContentLayout(Microsoft.Maui.Controls.Button.ButtonContentLayout.ImagePosition.Left, 10);
-                button.TextColor = AccountPresentation.Tint(account.Look);
-                button.BackgroundColor = button.TextColor.WithAlpha(.10f);
-                section.Add(button);
+                section.Add(AccountPresentation.BalanceRow(button, account.Name, account.Balance, account.Look));
             }
             body.Add(Card(section));
         }
-        PhysicalAssetsView.Populate(page, body, _store, refresh);
-        if (Profile.FundAccounts.Count > 0) body.Add(Button(L.T("New transfer"), () => EditTransfer(null)));
+    }
+
+    internal void PopulateTransfers(VerticalStackLayout body, DateOnly today)
+    {
+        if (Profile.FundAccounts.Count == 0)
+            body.Add(Text(L.T("Add a second account to transfer money between accounts."), 15, Muted));
+        else body.Add(WithActions(Text(L.T("Transfers"), 23, bold: true), Button(L.T("New transfer"), () => EditTransfer(null), true)));
         if (Profile.FundTransfers.Count == 0) return;
         var ordered = Profile.FundTransfers.OrderByDescending(t => t.First).ToList();
         var active = ordered.Where(t => !t.InArchive(today)).ToList();
-        if (active.Count > 0) body.Add(Text(L.T("Transfers"), 20, bold: true));
         foreach (var t in active) body.Add(TransferRow(t));
         var archived = ordered.Where(t => t.InArchive(today)).ToList();
         AddArchive(body, archived.Count, list => {
@@ -82,16 +78,19 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             var row = Stack(Text($"{Name(t.From)} → {Name(t.To)}", 17, bold: true), Text($"{L.Money(t.Amount)} · {period}", 18),
                 Text(L.Date(t.First) + (t.Until is DateOnly end ? " – " + L.Date(end) : ""), 14, Muted));
             if (t.ArchivedOn is DateOnly stop) row.Add(Text(L.F($"Archived on {L.Date(stop)}"), 14, Muted));
-            else row.Add(Button(L.T("Edit transfer"), () => EditTransfer(t)));
             var owner = AccountData.UserId;
-            row.Add(Button(L.T("Delete transfer"), async () => {
+            var delete = Button(L.T("Delete transfer"), async () => {
                 if (!await page.DisplayAlertAsync(L.T("Delete transfer"), L.T("Remove this transfer and all its occurrences from the balances?"), L.T("Delete"), L.T("Cancel"))) return;
                 if (owner != AccountData.UserId || !_store.Profile.FundTransfers.Contains(t))
                     throw new InvalidOperationException(L.T("This account changed. Reopen it before saving."));
                 _store.DeleteTransfer(t.Id);
                 refresh();
-            }));
-            return Card(row);
+            });
+            delete.TextColor = Color.FromArgb("#973B35");
+            delete.ImageSource = AppIcons.Source(AppIcons.Delete, delete.TextColor);
+            row.Spacing = 4;
+            return Card(t.ArchivedOn != null ? WithActions(row, delete)
+                : WithActions(row, ActionGrid(Button(L.T("Edit transfer"), () => EditTransfer(t)), delete), 685, 376));
         }
     }
 

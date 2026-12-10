@@ -13,17 +13,28 @@ internal static class PhysicalAssetsView
 
     public static void Populate(ContentPage owner, VerticalStackLayout body, FinanceProfileStore store, Action refresh)
     {
-        var section = Stack(Info(Text(L.T("Physical assets"), 19, bold: true), L.T("Record things you hold outside the accounts above. Enter cash at face value and collectibles at their estimated resale value.")));
-        foreach (var asset in store.Profile.PhysicalAssets.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
-        {
-            var row = Button($"{asset.Name} · {L.Money(asset.Value)}", () => Edit(owner, store, refresh, asset));
-            row.AutomationId = $"physical-asset-{asset.Id:N}";
-            section.Add(row);
-        }
-        var add = Button(L.T("Add physical asset"), () => Edit(owner, store, refresh, null));
+        var title = Info(Text(L.T("Physical assets"), 23, bold: true), L.T("Enter cash at face value and collectibles at their estimated resale value."));
+        var add = Button(L.T("Add physical asset"), () => Edit(owner, store, refresh, null), true);
         add.AutomationId = "capital-add-physical-asset";
-        section.Add(add);
-        body.Add(Card(section));
+        body.Add(WithActions(title, add));
+        foreach (var group in store.Profile.PhysicalAssets.GroupBy(a => a.Kind).OrderBy(g => LabelFor(g.Key)))
+        {
+            var section = Stack(Text(LabelFor(group.Key), 19, bold: true));
+            AccountAppearance look = group.Key switch {
+                PhysicalAssetKind.Cash => new("Forest", "Wallet"),
+                PhysicalAssetKind.Vehicle => new("Ocean", "Car"),
+                PhysicalAssetKind.Collectible => new("Violet", "Gift"),
+                PhysicalAssetKind.Other => new("Slate", "Home"),
+                _ => new("Amber", "Gem")
+            };
+            foreach (var asset in group.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var row = Button("", () => Edit(owner, store, refresh, asset));
+                row.AutomationId = $"physical-asset-{asset.Id:N}";
+                section.Add(AccountPresentation.BalanceRow(row, asset.Name, asset.Value, look));
+            }
+            body.Add(Card(section));
+        }
     }
 
     internal static Task Edit(ContentPage owner, FinanceProfileStore store, Action refresh, PhysicalAsset? original)

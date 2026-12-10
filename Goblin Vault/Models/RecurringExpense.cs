@@ -22,7 +22,15 @@ public sealed record RecurringExpense
     public Guid CategoryId { get; init; }
     public IReadOnlyList<ExpenseItem> Items { get; init; } = [];
 
-    public string SourceRef() => $"recurring-expense/{Id:N}";
+    private const string Prefix = "recurring-expense/";
+    public string SourceRef() => $"{Prefix}{Id:N}";
+
+    public static Guid? ScheduleId(Transaction t, IReadOnlyDictionary<Guid, RecurringExpense>? templates = null)
+    {
+        if (t.OriginalSourceRef is { } source && source.StartsWith(Prefix, StringComparison.Ordinal)
+            && Guid.TryParseExact(source.AsSpan(Prefix.Length), "N", out var id)) return id;
+        return templates?.ContainsKey(t.Id) == true ? t.Id : null;
+    }
 
     public static HashSet<Guid> LoggedIds(IEnumerable<Transaction> expenses) =>
         expenses.Where(t => t.ReviewStatus == ReviewStatus.Approved).Select(t => t.Id).ToHashSet();

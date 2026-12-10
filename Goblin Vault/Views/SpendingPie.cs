@@ -45,6 +45,7 @@ internal sealed class SpendingPie : IDrawable
         if (!hasSlices) body.Add(Text(emptyText, 14, Muted));
         if (entries.Count == 0 || (!interactive && !hasSlices)) return Card(body);
 
+        var positive = entries.Sum(e => Math.Max(0, e.Amount));
         var drawable = new SpendingPie(entries);
         var plot = new GraphicsView { Drawable = drawable, HeightRequest = 172 };
         var rows = new Dictionary<int, Grid>();
@@ -83,7 +84,14 @@ internal sealed class SpendingPie : IDrawable
                 row.Add(new BoxView { Color = drawable.colors[index], HeightRequest = 10, WidthRequest = 10, CornerRadius = 5, VerticalOptions = LayoutOptions.Center });
             var name = Stack(Text(entry.Name));
             name.Spacing = 0; name.VerticalOptions = LayoutOptions.Center;
-            if (entry.Subtitle != null) name.Add(Text(entry.Subtitle, 12, Muted));
+            var subtitle = entry.Subtitle != entry.Name ? entry.Subtitle : null;
+            if (entry.Amount > 0 && entries.Count > 1)
+            {
+                var share = entry.Amount / positive;
+                var percent = share < .001m ? "<" + .001m.ToString("P1", L.NumberCulture) : share.ToString("P1", L.NumberCulture);
+                subtitle = subtitle == null ? percent : $"{subtitle} · {percent}";
+            }
+            if (subtitle != null) name.Add(Text(subtitle, 12, Muted));
             row.Add(name, 1);
             var amount = Text(L.Money(entry.Amount), 14, entry.Amount < 0 ? Colors.DarkRed : Ink, true);
             amount.VerticalOptions = LayoutOptions.Center;
@@ -99,7 +107,7 @@ internal sealed class SpendingPie : IDrawable
             button.Pressed += (_, _) => Highlight(index);
             button.BackgroundColor = Colors.Transparent; button.BorderWidth = 0; button.MinimumHeightRequest = 44;
             button.AutomationId = $"pie-entry-{index}";
-            SemanticProperties.SetDescription(button, string.Join(" · ", new[] { entry.Name, entry.Subtitle, amount.Text }.Where(s => !string.IsNullOrEmpty(s))));
+            SemanticProperties.SetDescription(button, string.Join(" · ", new[] { entry.Name, subtitle, amount.Text }.Where(s => !string.IsNullOrEmpty(s))));
             AutomationProperties.SetExcludedWithChildren(row, true);
             parent.Add(new Grid { Children = { button, row } });
         }
@@ -182,6 +190,12 @@ internal sealed class SpendingPie : IDrawable
             }
             canvas.FillColor = highlighted is null || highlighted == i ? colors[i] : colors[i].WithAlpha(.56f);
             canvas.FillPath(path);
+            if (angle > .04 && angle < Math.Tau && highlighted != i)
+            {
+                canvas.StrokeColor = Colors.White;
+                canvas.StrokeSize = 1.25f;
+                canvas.DrawPath(path);
+            }
             if (highlighted == i) { canvas.StrokeColor = Ink; canvas.StrokeSize = 2; canvas.DrawPath(path); }
             canvas.RestoreState();
             start = end;

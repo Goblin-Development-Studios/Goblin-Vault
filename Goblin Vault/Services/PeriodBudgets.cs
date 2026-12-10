@@ -21,16 +21,38 @@ public sealed class PeriodBudgets
         _left = money.Left;
         var charges = new List<BudgetCharge>();
         var repayments = profile.IncomingPayments.Where(p => p.ExpenseId.HasValue && p.Date >= period.Start && p.Date <= today)
-            .ToLookup(p => p.ExpenseId!.Value, p => p.Amount);
+            .ToLookup(p => p.ExpenseId!.Value);
         void Charge(Transaction transaction, bool planned)
         {
-            var repayment = planned ? 0 : Math.Min(transaction.AmountChf, repayments[transaction.Id].Sum());
+            var received = repayments[transaction.Id];
+            var repayment = planned ? 0 : Math.Min(transaction.AmountChf, received.Sum(p => p.Amount));
+            var groups = ProductSpending.Groups(transaction);
+            var remainingGross = transaction.AmountChf;
+            if (repayment > 0 && received.Any(p => p.RepaymentCategoryId.HasValue))
+            {
+                var targeted = received.Where(p => p.RepaymentCategoryId.HasValue)
+                    .GroupBy(p => p.RepaymentCategoryId!.Value).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+                var net = new List<ProductPurchase>();
+                foreach (var group in groups)
+                {
+                    var credit = 0m;
+                    if (CategoryFor(profile, group) is Guid id && targeted.TryGetValue(id, out var available))
+                    {
+                        credit = Math.Min(group.Amount, available);
+                        targeted[id] -= credit;
+                    }
+                    net.Add(group with { Amount = group.Amount - credit });
+                    repayment -= credit;
+                    remainingGross -= credit;
+                }
+                groups = net;
+            }
             decimal gross = 0, allocated = 0;
-            foreach (var purchase in ProductSpending.Groups(transaction))
+            foreach (var purchase in groups)
             {
                 var category = CategoryFor(profile, purchase);
                 gross += purchase.Amount;
-                var refundedThrough = repayment > 0 ? decimal.Round(gross / transaction.AmountChf * repayment, 2, MidpointRounding.AwayFromZero) : 0;
+                var refundedThrough = repayment > 0 ? decimal.Round(gross / remainingGross * repayment, 2, MidpointRounding.AwayFromZero) : 0;
                 charges.Add(new(transaction.AccountId, category, purchase with { Amount = purchase.Amount - (refundedThrough - allocated) }, planned));
                 allocated = refundedThrough;
             }

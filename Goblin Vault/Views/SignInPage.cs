@@ -29,19 +29,25 @@ public sealed class SignInPage : ContentPage
         var logo = new Image { Source = "goblin_vault_logo.png", WidthRequest = 88, HeightRequest = 88,
             Aspect = Aspect.AspectFit, InputTransparent = true };
         AutomationProperties.SetIsInAccessibleTree(logo, false);
-        body.Add(new HorizontalStackLayout { Spacing = 14, Children = { logo,
-            new Label { Text = "Goblin Vault", FontSize = 24, FontAttributes = FontAttributes.Bold,
-                TextColor = Green, VerticalOptions = LayoutOptions.Center } } });
+        var brand = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
+        var name = Text("Goblin Vault", 24, Green, true);
+        name.VerticalOptions = LayoutOptions.Center;
+        brand.Add(logo);
+        brand.Add(name, 1);
+        body.Add(brand);
         AddInfoHeading(body, L.T(_create ? "Create your account" : "Welcome back"), L.T("Your expenses and plans, together on every device."));
         _feedback = Text("", 14, Colors.DarkRed);
         _form = Stack(Field(L.T("Email"), _email), Field(L.T("Password"), VisibilityControls.Password(_password, "password-visibility")));
         if (_create) _form.Add(Field(L.T("Confirm password"), VisibilityControls.Password(_confirm, "confirm-password-visibility")));
-        else
-        {
-            _form.Add(Button(L.T("Forgot password?"), Reset));
-            _form.Add(Button("Lost your authenticator?", Recover));
-        }
         _form.Add(Button(L.T(_create ? "Create account" : "Sign in"), Submit, true));
+        if (!_create)
+        {
+            var reset = Button(L.T("Forgot password?"), Reset);
+            var recover = Button("Lost your authenticator?", Recover);
+            reset.BorderWidth = recover.BorderWidth = 0;
+            reset.Padding = recover.Padding = new Thickness(4, 6);
+            _form.Add(Columns(165, reset, recover));
+        }
         _form.Add(Button(L.T(_create ? "Already have an account? Sign in" : "New here? Create an account"), () => { _create = !_create; _password.Text = ""; _confirm.Text = ""; Render(); return Task.CompletedTask; }));
         if (GoogleAccountSignIn.IsConfigured)
         {
@@ -50,13 +56,13 @@ public sealed class SignInPage : ContentPage
         }
         _form.Add(_feedback);
         body.Add(Card(_form));
-        var languages = new Picker { Title = L.T("Language"), ItemsSource = new[] { "English", "Deutsch", "Italiano" }, SelectedIndex = Array.IndexOf(new[] { "en", "de", "it" }, L.Current.Language), TextColor = Green };
+        var languages = new Picker { ItemsSource = new[] { "English", "Deutsch", "Italiano" }, SelectedIndex = Array.IndexOf(new[] { "en", "de", "it" }, L.Current.Language), TextColor = Green };
         languages.SelectedIndexChanged += (_, _) => {
             if (languages.SelectedIndex < 0) return;
             L.Apply(L.Current with { Language = new[] { "en", "de", "it" }[languages.SelectedIndex] });
             Preferences.Set("welcome.language", L.Current.Language); Render();
         };
-        body.Add(InputSurface.Wrap(languages)); Content = Scroll(body);
+        body.Add(Field(L.T("Language"), languages)); Content = Scroll(body);
     }
     private async Task Run(Func<Task<bool>> action)
     {

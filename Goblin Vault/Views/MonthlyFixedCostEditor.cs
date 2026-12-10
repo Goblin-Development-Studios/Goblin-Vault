@@ -6,6 +6,39 @@ namespace Goblin_Vault.Views;
 
 internal static class MonthlyFixedCostEditor
 {
+    internal static string InvoiceDetails(MonthlyFixedCostEntry charge, DateOnly month)
+    {
+        var due = charge.DueDate(month) is DateOnly day ? L.F($"Due {L.Date(day)}") : L.F($"Due in {L.Month(month)}");
+        return charge.BillsPreviousMonth ? L.F($"Invoice for {L.Month(charge.InvoiceMonth(month))}") + " · " + due : due;
+    }
+
+    internal static Task ChoosePayment(Page owner, DateOnly today, Action refresh, bool subscriptions = false)
+    {
+        var store = PersonalFinances.Instance;
+        var form = new FinanceFormPage(L.T("Pay a bill by due month"));
+        var selector = new MonthSelector(today);
+        var choices = Stack();
+        form.Form.Add(Field(L.T("Due month"), selector));
+        form.Form.Add(choices);
+        void Render()
+        {
+            choices.Clear();
+            var month = selector.Value;
+            var bills = MonthlyFixedCosts.ForMonth(store.Profile, month)
+                .Where(c => c.IsSubscription == subscriptions && c.Amount > 0 && !store.IsFixedCostPaid(c.ItemId, month)).OrderBy(c => c.Name);
+            foreach (var bill in bills)
+                choices.Add(Button($"{bill.Name} · {L.Money(bill.Amount)}\n{InvoiceDetails(bill, month)}", () => {
+                    if (store != PersonalFinances.Instance || store.IsFixedCostPaid(bill.ItemId, month))
+                        throw new InvalidOperationException(L.T("This fixed cost changed while you were editing. Reopen the month to see the latest values."));
+                    return PaymentDate(form, bill.ItemId, month, () => { Render(); refresh(); });
+                }));
+            if (choices.Count == 0) choices.Add(Text(L.T(subscriptions ? "No subscriptions due this month." : "No unpaid fixed bills due this month."), 14, Muted));
+        }
+        selector.MonthChanged += (_, _) => Render();
+        Render();
+        return owner.Navigation.PushModalAsync(new NavigationPage(form));
+    }
+
     public static Task PaymentDate(Page owner, Guid itemId, DateOnly month, Action refresh)
     {
         var store = PersonalFinances.Instance;
@@ -19,7 +52,8 @@ internal static class MonthlyFixedCostEditor
         var picker = new DatePicker { MaximumDate = today, Format = L.Current.DateFormat, AutomationId = "fixed-cost-payment-date",
             Date = original?.PaidOn?.ToDateTime(TimeOnly.MinValue) ??
                 (!isPaid && month.Year == today.Year && month.Month == today.Month ? today : (DateTime?)null) };
-        form.Form.Add(Text($"{charge.Name} · {L.Month(month)}", 20, bold: true));
+        form.Form.Add(Text(charge.Name, 20, bold: true));
+        form.Form.Add(Text(InvoiceDetails(charge, month), 16));
         form.Form.Add(Text(L.Money(charge.Amount), 18));
         form.Form.Add(Field(L.T("Date paid"), picker));
         async Task Save(bool paid)
@@ -44,16 +78,17 @@ internal static class MonthlyFixedCostEditor
         public bool Changed, Reset;
     }
 
-    public static async Task Open(Page owner, DateOnly date, Action refresh, Guid? itemId = null)
+    public static async Task Open(Page owner, DateOnly date, Action refresh, Guid? itemId = null, bool subscriptions = false)
     {
         var month = new DateOnly(date.Year, date.Month, 1);
         var store = PersonalFinances.Instance;
-        var rows = MonthlyFixedCosts.ForMonth(store.Profile, month).Where(i => itemId is null || i.ItemId == itemId).ToArray();
-        var form = new FinanceFormPage(L.F($"Fixed costs · {L.Month(month)}"));
-        form.SetPageInfo(L.T("Adjust fixed costs for this month only. Your usual amounts in Settings and all other months stay unchanged."));
+        var rows = MonthlyFixedCosts.ForMonth(store.Profile, month).Where(i => itemId is null ? i.IsSubscription == subscriptions : i.ItemId == itemId).ToArray();
+        if (itemId != null) subscriptions = rows.FirstOrDefault()?.IsSubscription == true;
+        var form = new FinanceFormPage((subscriptions ? L.T("Subscriptions") : L.T("Fixed costs")) + " · " + L.Month(month));
+        form.SetPageInfo(L.T("This change only affects the selected invoice. The usual price stays the same."));
         if (rows.Length == 0)
         {
-            form.Form.Add(Text(L.T("Add your usual costs in Settings → Monthly planning → Fixed costs first.")));
+            form.Form.Add(Text(L.T(subscriptions ? "No subscriptions due this month." : "Add your usual costs under Plans → Fixed costs first.")));
             form.Form.Add(Button(L.T("Close"), () => form.Navigation.PopModalAsync()));
         }
         else
@@ -75,7 +110,7 @@ internal static class MonthlyFixedCostEditor
                     return Task.CompletedTask;
                 });
                 reset.AutomationId = $"reset-fixed-cost-{row.ItemId:N}";
-                form.Form.Add(Card(Text(row.Name, 22, bold: true), Text(L.F($"Usual amount: {L.Money(row.DefaultAmount)}"), 14, Muted),
+                form.Form.Add(Card(Text(row.Name, 22, bold: true), Text(InvoiceDetails(row, month), 14, Muted), Text(L.F($"Usual amount: {L.Money(row.DefaultAmount)}"), 14, Muted),
                     status, Field(L.F($"Amount for {L.Month(month, "MMMM")} ({L.Currency})"), amount),
                     draft.Source, Field(L.T("Note (optional)"), note), reset));
             }
@@ -98,7 +133,7 @@ internal static class MonthlyFixedCostEditor
                 var paid = store.Profile.FixedCostStatuses.FirstOrDefault(s => s.ItemId == id && s.Month == month);
                 var remove = Button(L.T("Delete this occurrence"), async () => {
                     if (!await form.DisplayAlertAsync(L.T("Delete this occurrence"),
-                        L.F($"Remove {original.Name} ({L.Money(original.Amount)}) for {L.Month(month)} and clear its paid mark? You can restore the usual amount in this month’s fixed costs."),
+                        L.F($"Remove {original.Name} ({L.Money(original.Amount)}) for {L.Month(month)} and clear its paid mark? Other invoices stay unchanged."),
                         L.T("Delete this occurrence"), L.T("Cancel"))) return;
                     if (store != PersonalFinances.Instance || !MonthlyFixedCosts.ForMonth(store.Profile, month).Contains(original)
                         || store.Profile.FixedCostStatuses.FirstOrDefault(s => s.ItemId == id && s.Month == month) != paid)

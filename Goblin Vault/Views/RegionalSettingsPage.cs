@@ -13,6 +13,7 @@ public sealed class RegionalSettingsPage : FinancePage
         Prepare(this, L.T("Language & region"));
         var current = PersonalFinances.Instance.Profile.Region;
         var body = Body();
+        body.MaximumWidthRequest = 800;
         SetPageInfo(L.T("Choose each setting independently. They sync across your devices."));
         Picker Select(string[] labels, int index) => new() { ItemsSource = labels, SelectedIndex = index, TextColor = Ink, MinimumHeightRequest = 48 };
         var language = Select(["English", "Deutsch", "Italiano"], Array.IndexOf(L.Languages, current.Language));
@@ -28,8 +29,8 @@ public sealed class RegionalSettingsPage : FinancePage
         void Preview() { var selected = Selection(); preview.Text = $"{L.Money(1234.56m, selected)} · {L.Date(new(2026, 10, 13), selected)}"; }
         language.SelectedIndexChanged += (_, _) => Preview(); currency.SelectedIndexChanged += (_, _) => Preview();
         numbers.SelectedIndexChanged += (_, _) => Preview(); dates.SelectedIndexChanged += (_, _) => Preview(); Preview();
-        body.Add(Card(Field(L.T("App language"), language), Field(L.T("Ledger currency (ISO code)"), currency, L.T("Choose the base currency before recording money. Market quotes retain their trading currency.")),
-            Field(L.T("Number format"), numbers), Field(L.T("Date format"), dates)));
+        body.Add(Card(Columns(270, Field(L.T("App language"), language), Field(L.T("Ledger currency (ISO code)"), currency, L.T("Choose the base currency before recording money. Market quotes retain their trading currency.")),
+            Field(L.T("Number format"), numbers), Field(L.T("Date format"), dates))));
         body.Add(Card(Text(L.T("Preview"), 18, bold: true), preview));
         body.Add(Button(L.T("Save preferences"), async () => {
             var selected = Selection();

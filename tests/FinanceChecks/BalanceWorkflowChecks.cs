@@ -64,6 +64,7 @@ internal static class BalanceWorkflowChecks
         var brokerRows = AccountActivity.Lines(store.Profile, broker.Id, day, [], new(), []);
         check(brokerRows.Count == 4 && brokerRows[^1].Balance == 526 && brokerRows[1].Entry.Change == -100,
             "broker cash statement posts one purchase and both net sale proceeds");
+        ActivityChecks.Run(check);
         check(true, LedgerPerformanceCheck.Run(root));
         var expenses = Enumerable.Range(0,10_000).Select(i => new Transaction { Date = day, AmountChf = 1,
             ReviewStatus = ReviewStatus.Approved, Merchant = "Test shop", Description = "Synthetic purchase" }).ToArray();

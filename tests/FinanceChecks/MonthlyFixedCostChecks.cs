@@ -13,6 +13,7 @@ internal static class MonthlyFixedCostChecks
         var path = Path.Combine(folder, "profile.json");
         try
         {
+            CheckOverdueBills(folder, check);
             var store = new FinanceProfileStore(path, new() { Categories = [new() { Name = "Food" }] });
             var october = new DateOnly(2026, 10, 15);
             store.SaveItem(null, RecurringItemKind.FixedCost, new(2026, 1, 1), "Rent", 1200, expectedDay: 1);
@@ -111,5 +112,65 @@ internal static class MonthlyFixedCostChecks
             if (!Path.GetFullPath(folder).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unexpected test path");
             Directory.Delete(folder, true);
         }
+    }
+
+    private static void CheckOverdueBills(string folder, Action<bool, string> check)
+    {
+        var nov = new DateOnly(2025, 11, 1);
+        var dec = nov.AddMonths(1);
+        var store = new FinanceProfileStore(Path.Combine(folder, "invoice-periods.json"),
+            new() { SpendingCycle = new(23), Categories = [new() { Name = "Other" }] });
+        store.SaveItem(null, RecurringItemKind.FixedCost, nov, "Phone (previous month)", 28.95m, expectedDay: 31);
+        var id = store.Profile.Items.Single().Id;
+        store.SaveFixedCostMonth(nov, [new(id, 59.25m)]);
+        store.SetFixedCostCarryFrom(nov.AddDays(22));
+        MonthlyFixedCostEntry Charge(DateOnly month) => MonthlyFixedCosts.ForMonth(store.Profile, month).Single();
+        decimal Reserved(DateOnly date) => MonthlySpendingMoney.Build(store, [], new(), [], date).FixedCosts;
+        check(Charge(nov).Name == "Phone" && Charge(nov).InvoiceMonth(nov) == nov.AddMonths(-1)
+            && Charge(nov).DueDate(nov) == nov.AddDays(29) && Charge(dec).DueDate(dec) == dec.AddDays(30),
+            "previous-month invoices retain their original due-month keys and handle short months");
+        var nextPeriod = dec.AddDays(24);
+        check(Reserved(nextPeriod) == 88.20m && !MonthlyFixedCosts.Posted(store.Profile, null, nov, nextPeriod).Any(),
+            "an unpaid invoice carries into the next payday period alongside its own bill without debiting capital");
+        check(Reserved(dec.AddMonths(1).AddDays(24)) == 117.15m, "three outstanding instalments accumulate individually over consecutive pay periods");
+        store.SetFixedCostPaid(id, nov, true, dec.AddDays(5));
+        check(Reserved(dec.AddDays(8)) == 59.25m && Reserved(nextPeriod) == 28.95m,
+            "a late October invoice paid in December leaves only the November invoice outstanding next period");
+        var beforePayday = SpendingPeriod.For(store.Profile, dec.AddDays(9));
+        var current = beforePayday.FixedCosts(store.Profile).Single();
+        check(current.Cost.InvoiceMonth(current.Month) == nov.AddMonths(-1) && current.Cost.Amount == 59.25m,
+            "Home shows the paid October invoice without covering it with next period’s unpaid bill");
+        check(SpendingPeriod.For(store.Profile, nextPeriod).FixedCosts(store.Profile).Single().Month == dec,
+            "the November invoice appears when its due period starts");
+        var salary = Guid.NewGuid();
+        var linked = store.Profile with {
+            SpendingCycle = new(SalaryId: salary),
+            IncomeReceipts = [new(salary, nov, "Salary", 2000, nov.AddDays(22))]
+        };
+        var received = linked with { IncomeReceipts = [.. linked.IncomeReceipts, new(salary, dec, "Salary", 2000, dec.AddDays(23))] };
+        check(!SpendingPeriod.For(linked, dec.AddDays(22)).FixedCosts(linked).Any(r => r.Month == dec)
+            && SpendingPeriod.For(received, dec.AddDays(23)).FixedCosts(received).Single().Month == dec,
+            "a late salary starts the next bill period on actual receipt");
+        store.SetFixedCostPaid(id, dec, true, dec.AddDays(9));
+        check(beforePayday.FixedCosts(store.Profile).Count() == 2,
+            "a bill actually paid ahead of its due period appears once alongside the previous paid bill");
+        var debits = MonthlyFixedCosts.Posted(store.Profile, null, nov, nextPeriod).OrderBy(x => x.Date).ToArray();
+        check(Reserved(dec.AddDays(9)) == 88.20m && Reserved(nextPeriod) == 0
+            && debits.SequenceEqual(new[] { (dec.AddDays(5), 59.25m), (dec.AddDays(9), 28.95m) })
+            && new ExpensePeriodLedger(store.Profile).FixedCosts(dec, dec).Count() == 2,
+            "paying November early posts once on the chosen bank date alongside the October payment");
+        store.SetFixedCostPaid(id, dec, false);
+        store.EndItem(id, dec.AddMonths(1));
+        check(Reserved(dec.AddMonths(1).AddDays(24)) == 28.95m, "a stopped subscription still carries an existing unpaid bill");
+        store.SaveFixedCostMonth(dec, [new(id, 0)]);
+        check(Reserved(dec.AddMonths(1).AddDays(24)) == 0, "removing one occurrence also removes its arrears");
+        check(SpendingPeriod.For(store.Profile, nextPeriod).FixedCosts(store.Profile).All(r => r.Month != dec),
+            "a removed invoice is absent from the checklist");
+        store.SetFixedCostPaid(id, nov, false);
+        store.SetFixedCostCarryFrom(dec);
+        check(Reserved(nextPeriod) == 0, "older unchecked history before the tracking date cannot create a debt");
+        store.SaveItem(id, RecurringItemKind.FixedCost, dec.AddMonths(2), "Phone", 30, expectedDay: 28, billsPreviousMonth: true);
+        check(Charge(dec.AddMonths(2)).InvoiceMonth(dec.AddMonths(2)) == dec.AddMonths(1),
+            "a renamed bill can explicitly cover the preceding month across year boundaries");
     }
 }

@@ -9,8 +9,12 @@ public sealed record YearReportRow(string Label, decimal?[] Values, bool IsTotal
     public string DisplayLabel => IsTotal || IsSection || IsBuiltIn ? L.T(Label) : Label;
     public bool IsMonthlyPayment { get; init; }
     public Guid? FixedCostId { get; init; }
+    public bool IsSubscription { get; init; }
+    public Guid? RepeatId { get; init; }
+    public bool IsEstimate { get; init; }
     public Guid? IncomeId { get; init; }
     public DateOnly?[]? SourceMonths { get; init; }
+    public DateOnly?[]? InvoiceMonths { get; init; }
     public IncomeReceipt?[]? Deposits { get; init; }
     public bool[]? IncomeAdjusted { get; init; }
     public bool[]? FixedCostAdjusted { get; init; }
@@ -20,7 +24,8 @@ public sealed record YearReportRow(string Label, decimal?[] Values, bool IsTotal
 
 public sealed record WorksheetMonth(decimal Income, decimal Everyday, decimal Commitments)
 {
-    public decimal TotalAllocated => Everyday + Commitments;
+    public decimal Recurring { get; init; }
+    public decimal TotalAllocated => Everyday + Recurring + Commitments;
     public decimal Remaining => Income - TotalAllocated;
 
     public decimal PendingIncome { get; init; }
@@ -33,13 +38,16 @@ public sealed record WorksheetMonth(decimal Income, decimal Everyday, decimal Co
 public static class YearReport
 {
     public static IReadOnlyDictionary<DateOnly, WorksheetMonth> MonthEnds(FinanceProfileStore store, PaymentBook book,
-        IEnumerable<Transaction> transactions, int year, IEnumerable<SavingsGoalMovement>? movements = null)
+        IEnumerable<Transaction> transactions, int year, IEnumerable<SavingsGoalMovement>? movements = null,
+        IReadOnlyCollection<RecurringExpense>? purchases = null)
     {
         var january = new DateOnly(year, 1, 1);
         var start = january.AddMonths(-1);
         var end = january.AddYears(1);
         var ledger = new ExpensePeriodLedger(store.Profile);
         var byMonth = transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved && FundBalances.UsesPeriodMoney(store.Profile, t.AccountId)).ToLookup(ledger.MonthFor);
+        var repeats = ledger.Repeats(purchases ?? [], transactions, start, end.AddMonths(-1), DateOnly.FromDateTime(DateTime.Today))
+            .Where(p => FundBalances.UsesPeriodMoney(store.Profile, p.Account)).ToLookup(p => p.Period);
         var income = ledger.Income(start, end.AddMonths(-1)).ToLookup(i => i.Period);
         var moneyIn = store.Profile.IncomingPayments.Where(p => FundBalances.IsSpending(store.Profile, p.AccountId)).ToLookup(p => ledger.MonthForDate(p.Date));
         var costs = ledger.FixedCosts(start, end.AddMonths(-1)).Where(i => FundBalances.IsSpending(store.Profile, i.Entry.AccountId)).ToLookup(i => i.Period);
@@ -59,9 +67,10 @@ public static class YearReport
             var commitments = costs[month].Sum(i => i.Entry.Amount) + bills + saving + transfers + setAsides[month].Sum();
             if (bills != 0 || transfers != 0 || setAsides[month].Any() || saving != 0 || entries.Any()
                 || income[month].Any() || moneyIn[month].Any() || costs[month].Any()
-                || payments[month].Any())
+                || payments[month].Any() || repeats[month].Any())
                 results[month] = new(income[month].Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[month].Sum(p => p.Amount),
-                    entries.Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf), commitments) {
+                    entries.Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf) - repeats[month].Where(p => p.ExpenseId != null).Sum(p => p.Amount), commitments) {
+                        Recurring = repeats[month].Sum(p => p.Amount),
                         PendingIncome = income[month].Where(i => i.Deposit == null).Sum(i => i.Entry.Amount) };
         }
         return results;
@@ -72,7 +81,7 @@ public static class YearReport
         FundBalances.IsSpending(store.Profile, m.FromAccount)).ToLookup(m => ledger.MonthForDate(m.Date), m => m.AmountChf);
 
     public static IReadOnlyList<YearReportRow> Build(FinanceProfileStore store, PaymentBook book, IEnumerable<Transaction> transactions, int year,
-        IEnumerable<SavingsGoalMovement>? movements = null)
+        IEnumerable<SavingsGoalMovement>? movements = null, IReadOnlyCollection<RecurringExpense>? purchases = null)
     {
         var months = Enumerable.Range(1, 12).Select(m => new DateOnly(year, m, 1)).ToArray();
         var ledger = new ExpensePeriodLedger(store.Profile);
@@ -82,6 +91,8 @@ public static class YearReport
             .Select(t => (m.Key, Amount: reservePayments.GetValueOrDefault(t.Id)))).ToLookup(p => p.Key, p => p.Amount);
         var incomes = ledger.Income(months[0], months[^1]).ToArray();
         var costs = ledger.FixedCosts(months[0], months[^1]).ToArray();
+        var repeats = ledger.Repeats(purchases ?? [], transactions, months[0], months[^1], DateOnly.FromDateTime(DateTime.Today)).ToArray();
+        var repeatedIds = repeats.Where(p => p.ExpenseId.HasValue).Select(p => p.ExpenseId!.Value).ToHashSet();
         var bills = ledger.Bills(book, months[0], months[^1]).ToLookup(b => b.DuePeriod);
         var transfers = ledger.Transfers(months[0], months[^1]);
         var setAsides = book.Plans.SelectMany(p => p.SetAsides).Where(s => FundBalances.IsSpending(store.Profile, s.From)).ToLookup(s => ledger.MonthForDate(s.Date), s => s.Amount);
@@ -111,19 +122,33 @@ public static class YearReport
             Add("Money received", m => moneyIn[m].Any() ? moneyIn[m].Sum(p => p.Amount) : null, builtIn: true);
         decimal Income(DateOnly m) => incomes.Where(i => i.Period == m).Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[m].Sum(p => p.Amount);
         Add("Total income", m => Income(m), true);
-        Section("FIXED COSTS · monthly payment checklist");
-        foreach (var item in costs.GroupBy(i => i.Entry.ItemId))
-        foreach (var entries in Lines(item, i => i.Period))
+        foreach (var subscriptions in new[] { false, true })
         {
-            Add(item.Last().Entry.Name, m => entries.TryGetValue(m, out var i) ? i.Entry.Amount : null);
-            rows[^1] = rows[^1] with { FixedCostId = item.Key,
-                SourceMonths = months.Select(m => entries.TryGetValue(m, out var i) ? (DateOnly?)i.SourceMonth : null).ToArray(),
-                FixedCostAdjusted = months.Select(m => entries.TryGetValue(m, out var i) && i.Entry.IsAdjusted).ToArray(),
-                Paid = months.Select(m => entries.TryGetValue(m, out var i) ? (bool?)i.Paid : null).ToArray() };
+            Section(subscriptions ? "Subscriptions" : "FIXED COSTS · monthly payment checklist");
+            var group = costs.Where(i => i.Entry.IsSubscription == subscriptions).ToArray();
+            foreach (var item in group.GroupBy(i => i.Entry.ItemId))
+            foreach (var entries in Lines(item, i => i.Period))
+            {
+                Add(item.Last().Entry.Name, m => entries.TryGetValue(m, out var i) ? i.Entry.Amount : null);
+                rows[^1] = rows[^1] with { FixedCostId = item.Key, IsSubscription = subscriptions,
+                    SourceMonths = months.Select(m => entries.TryGetValue(m, out var i) ? (DateOnly?)i.SourceMonth : null).ToArray(),
+                    InvoiceMonths = months.Select(m => entries.TryGetValue(m, out var i) ? (DateOnly?)i.Entry.InvoiceMonth(i.SourceMonth) : null).ToArray(),
+                    FixedCostAdjusted = months.Select(m => entries.TryGetValue(m, out var i) && i.Entry.IsAdjusted).ToArray(),
+                    Paid = months.Select(m => entries.TryGetValue(m, out var i) ? (bool?)i.Paid : null).ToArray() };
+            }
+            Add(subscriptions ? "Total subscriptions" : "Total fixed costs", m => group.Where(i => i.Period == m).Sum(i => i.Entry.Amount), true);
+            Add(subscriptions ? "Subscriptions still unpaid" : "Fixed costs still unpaid", m => group.Where(i => i.Period == m && !i.Paid).Sum(i => i.Entry.Amount), builtIn: true);
         }
-        decimal Fixed(DateOnly m) => costs.Where(i => i.Period == m).Sum(i => i.Entry.Amount);
-        Add("Total fixed costs", m => Fixed(m), true);
-        Add("Fixed costs still unpaid", m => costs.Where(i => i.Period == m && !i.Paid).Sum(i => i.Entry.Amount), builtIn: true);
+        Section("Recurring expenses");
+        foreach (var group in repeats.GroupBy(r => (r.Id, Planned: r.ExpenseId == null)).OrderBy(r => r.Key.Planned))
+        {
+            var byPeriod = group.ToLookup(r => r.Period);
+            Add(group.First().Name, m => byPeriod[m].Any() ? byPeriod[m].Sum(r => r.Amount) : null);
+            rows[^1] = rows[^1] with { RepeatId = group.Key.Id, IsEstimate = group.Key.Planned };
+        }
+        Add("Recurring expenses logged", m => repeats.Where(r => r.Period == m && r.ExpenseId != null).Sum(r => r.Amount), true);
+        Add("Planned recurring expenses", m => repeats.Where(r => r.Period == m && r.ExpenseId == null).Sum(r => r.Amount), true);
+        Add("Total recurring expenses", m => repeats.Where(r => r.Period == m).Sum(r => r.Amount), true);
         Section("BILLS · by due month, paid + upcoming");
         var billIds = book.Plans.Select(p => p.Id).Concat(book.History.Select(p => p.PlanId)).Distinct();
         foreach (var id in billIds)
@@ -139,11 +164,11 @@ public static class YearReport
         }
         Add("Total bills due", m => bills[m].Sum(b => b.Amount), true);
         Section("EXPENSES · recorded spending");
-        var categorySpending = logged.SelectMany(month => month.Where(t => !t.IsPlannedPayment)
+        var categorySpending = logged.SelectMany(month => month.Where(t => !t.IsPlannedPayment && !repeatedIds.Contains(t.Id))
             .SelectMany(ProductSpending.Groups).Select(p => (Month: month.Key, p.CategoryName, p.Amount))).ToArray();
         foreach (var group in categorySpending.GroupBy(p => p.CategoryName).OrderBy(g => g.Key))
             Add(group.Key, m => group.Where(p => p.Month == m).Sum(p => p.Amount));
-        Add("Everyday expenses", m => logged[m].Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf), true);
+        Add("Everyday expenses", m => logged[m].Where(t => !t.IsPlannedPayment && !repeatedIds.Contains(t.Id)).Sum(t => t.AmountChf), true);
         Add("Bills marked paid", m => logged[m].Where(t => t.IsPlannedPayment).Sum(t => t.AmountChf), builtIn: true);
         Add("Total expenses logged", m => logged[m].Sum(t => t.AmountChf), true);
         var savings = store.Profile.HistoricalSavings.Where(s => s.Month.Year == year).ToArray();

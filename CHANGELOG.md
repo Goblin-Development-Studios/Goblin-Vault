@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.25 · Android beta · 10 December 2026
+
+- **Home and Activity** show how your remaining spending money changes during the period. Browse transactions by period or date range and filter by account, budget, shop or product.
+- **Analytics** brings spending charts and monthly and yearly reports together. Reports now separate fixed costs, subscriptions and recurring expenses.
+- **Plans** lets you track subscriptions and renewals. Unpaid bills carry over, and you can see the invoice month separately from the date you paid.
+- **Repayments** show who still owes you money and how much they have paid back.
+- **Navigation** now uses the same five tabs on phone and desktop, with more compact layouts and an updated walkthrough.
+
 ## 0.9.24 · Android beta · 8 December 2026
 
 - **Accounts** now show dated postings with a running balance. Compare the result with your bank balance or a bank CSV. The first-run guide takes you through confirming your main account.

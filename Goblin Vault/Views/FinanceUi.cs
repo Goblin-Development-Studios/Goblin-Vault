@@ -7,15 +7,16 @@ namespace Goblin_Vault.Views;
 internal static class FinanceUi
 {
     internal const double BodyWidth = 1080;
-    internal static double Gutter(double width) => width < 640 ? 16 : 28;
+    internal static double Gutter(double width) => width < 380 ? 12 : width < 640 ? 16 : 28;
+    internal static double Inset(double width, double limit = BodyWidth) => Math.Max(0, (width - limit) / 2) + Gutter(width);
     public static readonly Color Ink = Color.FromArgb("#1A3028");
     public static readonly Color Muted = Color.FromArgb("#56695F");
     public static readonly Color Green = Color.FromArgb("#206347");
     public static readonly Color Pine = Color.FromArgb("#183A2E");
     public static readonly Color Brass = Color.FromArgb("#E6C787");
-    public static readonly Color Canvas = Color.FromArgb("#F3F5F0");
-    public static readonly Color Line = Color.FromArgb("#CBD7CD");
-    public static readonly Color Sage = Color.FromArgb("#E9F1E8");
+    public static readonly Color Canvas = Color.FromArgb("#F3F6F4");
+    public static readonly Color Line = Color.FromArgb("#CFDCD4");
+    public static readonly Color Sage = Color.FromArgb("#E3F2E9");
     public static Label Text(string text, double size = 14, Color? color = null, bool bold = false) => new() {
         Text = text, FontSize = size, TextColor = color ?? Ink, FontFamily = bold ? "OpenSansSemibold" : "OpenSansRegular",
         LineBreakMode = LineBreakMode.WordWrap
@@ -34,10 +35,10 @@ internal static class FinanceUi
     {
         var card = Card(children);
         card.Stroke = Pine;
-        card.Padding = new Thickness(20, 18);
+        card.Padding = DeviceInfo.Idiom == DeviceIdiom.Phone ? new Thickness(16, 12) : new Thickness(22, 15);
         card.Background = new LinearGradientBrush {
             StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
-            GradientStops = { new GradientStop(Pine, 0), new GradientStop(Color.FromArgb("#245541"), 1) }
+            GradientStops = { new GradientStop(Pine, 0), new GradientStop(Color.FromArgb("#235843"), 1) }
         };
         return card;
     }
@@ -99,20 +100,84 @@ internal static class FinanceUi
         return grid;
     }
 
-    public static Grid PeriodNavigation(string caption, Func<Task>? previous, Func<Task>? next, bool yearly = false, Button? captionButton = null)
+    // Keep a heading or summary next to its controls when both fit. Reposition the
+    // existing views on resize so text, focus and bindings survive a layout change.
+    public static Grid WithActions(View summary, View actions, double breakpoint = 560, double actionWidth = 0)
+    {
+        var grid = new Grid { ColumnSpacing = 14, RowSpacing = 10,
+            ColumnDefinitions = { new(GridLength.Star) }, RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) } };
+        summary.VerticalOptions = actions.VerticalOptions = LayoutOptions.Center;
+        grid.Add(summary);
+        grid.Add(actions, 0, 1);
+        grid.SizeChanged += (_, _) => {
+            var wide = grid.Width >= breakpoint;
+            if (wide == (grid.ColumnDefinitions.Count == 2)) return;
+            if (wide)
+            {
+                grid.ColumnDefinitions.Add(new(actionWidth > 0 ? new GridLength(actionWidth) : GridLength.Auto));
+                Grid.SetRow(actions, 0); Grid.SetColumn(actions, 1);
+                grid.RowDefinitions.RemoveAt(1);
+            }
+            else
+            {
+                grid.RowDefinitions.Add(new(GridLength.Auto));
+                Grid.SetColumn(actions, 0); Grid.SetRow(actions, 1);
+                grid.ColumnDefinitions.RemoveAt(1);
+            }
+        };
+        return grid;
+    }
+
+    public static Grid ActionGrid(params View[] actions)
+    {
+        foreach (var button in actions.OfType<Button>()) button.Padding = new Thickness(10, 9);
+        var grid = Columns(136, actions);
+        grid.ColumnSpacing = grid.RowSpacing = 8;
+        // When two actions fit, give a remaining third one the whole next line.
+        if (actions.Length == 3)
+            grid.SizeChanged += (_, _) => Grid.SetColumnSpan(actions[2], grid.ColumnDefinitions.Count == 2 ? 2 : 1);
+        return grid;
+    }
+
+    public static void OnDarkCard(Button button)
+    {
+        button.BorderWidth = 1;
+        button.BackgroundColor = Color.FromArgb("#284F40");
+        button.TextColor = Colors.White;
+        button.BorderColor = Color.FromArgb("#78998B");
+    }
+
+    public static Grid CheckOption(CheckBox check, string caption)
+    {
+        check.Color = Green;
+        SemanticProperties.SetDescription(check, caption);
+        var label = Text(caption);
+        label.VerticalOptions = LayoutOptions.Center;
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => check.IsChecked = !check.IsChecked;
+        label.GestureRecognizers.Add(tap);
+        var option = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, MinimumHeightRequest = 44 };
+        option.Add(check);
+        option.Add(label, 1);
+        return option;
+    }
+
+    public static Grid PeriodNavigation(string caption, Func<Task>? previous, Func<Task>? next, bool yearly = false, View? captionControl = null, string? help = null)
     {
         var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
             ColumnSpacing = 8, VerticalOptions = LayoutOptions.End, MinimumHeightRequest = 48 };
-        if (captionButton is null)
+        if (captionControl is null)
         {
-            var label = Text(caption, 21, bold: true);
+            var label = Text(caption, 18, bold: true);
             label.HorizontalTextAlignment = TextAlignment.Center; label.VerticalOptions = LayoutOptions.Center;
-            row.Add(label, 1);
+            var center = help == null ? (View)label : Info(label, help);
+            center.HorizontalOptions = LayoutOptions.Center;
+            row.Add(center, 1);
         }
         else
         {
-            captionButton.Text = caption;
-            row.Add(captionButton, 1);
+            if (captionControl is Button button) button.Text = caption;
+            row.Add(captionControl, 1);
         }
         Button Arrow(string glyph, string description, Func<Task>? action)
         {
@@ -145,7 +210,7 @@ internal static class FinanceUi
             picker.Title = null;
             SemanticProperties.SetDescription(picker, label);
         }
-        return new VerticalStackLayout { Spacing = 6, Children = { help is null ? caption : Info(caption, help), InputSurface.Wrap(input) } };
+        return new VerticalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.End, Children = { help is null ? caption : Info(caption, help), InputSurface.Wrap(input) } };
     }
     public static string Amount(decimal value) => L.Input(value);
     public static decimal ReadMoney(Entry entry, string label, bool allowZero = true)
@@ -163,15 +228,14 @@ internal static class FinanceUi
             body.MaximumWidthRequest = double.PositiveInfinity;
             scroll.SizeChanged += (_, _) => {
                 if (scroll.Width <= 0) return;
-                var inset = Math.Max(0, (scroll.Width - limit) / 2);
-                var horizontal = inset + Gutter(scroll.Width);
-                body.Padding = new Thickness(horizontal, 20, horizontal, 36);
+                var horizontal = Inset(scroll.Width, limit);
+                body.Padding = new Thickness(horizontal, scroll.Width < 640 ? 12 : 20, horizontal, 32);
             };
         }
         return scroll;
     }
     public static VerticalStackLayout Body() => new() {
-        Padding = DeviceInfo.Idiom == DeviceIdiom.Phone ? new Thickness(14, 14, 14, 28) : new Thickness(20, 20, 20, 36), Spacing = 16, MaximumWidthRequest = BodyWidth,
+        Padding = DeviceInfo.Idiom == DeviceIdiom.Phone ? new Thickness(14, 14, 14, 28) : new Thickness(20, 20, 20, 36), Spacing = DeviceInfo.Idiom == DeviceIdiom.Phone ? 12 : 16, MaximumWidthRequest = BodyWidth,
         HorizontalOptions = LayoutOptions.Fill
     };
     public static void Prepare(ContentPage page, string title) { page.SafeAreaEdges = SafeAreaEdges.All; page.Title = L.T(title); page.BackgroundColor = Canvas; }
@@ -202,10 +266,10 @@ internal static class FinanceUi
     }
 
     public static void AddInfoHeading(VerticalStackLayout body, string title, string explanation) =>
-        body.Add(Info(Text(title, 30, bold: true), explanation));
+        body.Add(Info(Text(title, 24, bold: true), explanation));
 
     public static void AddHeading(VerticalStackLayout body, string title, string subtitle)
-    { body.Add(Text(title, 30, bold: true)); body.Add(Text(subtitle, 14, Muted)); }
+    { body.Add(Text(title, 24, bold: true)); body.Add(Text(subtitle, 14, Muted)); }
 }
 
 internal sealed class FinanceFormPage : VaultPage
@@ -214,6 +278,7 @@ internal sealed class FinanceFormPage : VaultPage
     public FinanceFormPage(string title)
     {
         FinanceUi.Prepare(this, title);
+        Form.MaximumWidthRequest = 800;
         SetSurface(FinanceUi.Scroll(Form));
     }
     public Button Finish(Func<Task> save, string label = "Save")

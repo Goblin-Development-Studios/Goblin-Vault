@@ -133,7 +133,29 @@ public sealed class FinanceProfileStore
             throw new InvalidOperationException(L.T("This deposit changed. Reopen it to see the latest entry."));
         if (payment.Date > DateOnly.FromDateTime(DateTime.Today))
             throw new ArgumentException(L.T("Choose today or an earlier deposit date."));
+        if (payment.ShareId is Guid shareId && (payment.Kind != MoneyInKind.Repayment ||
+            !Profile.OwedShares.Any(s => s.Id == shareId && s.ExpenseId == payment.ExpenseId)))
+            throw new ArgumentException(L.T("Choose a current share for this repayment."));
         Write(Profile with { IncomingPayments = Upsert(Profile.IncomingPayments, payment, p => p.Id == payment.Id) });
+    }
+
+    public void SaveShare(OwedShare share, OwedShare? expected)
+    {
+        if (Profile.OwedShares.SingleOrDefault(s => s.Id == share.Id) != expected)
+            throw new InvalidOperationException(L.T("This share changed. Reopen it to see the latest details."));
+        if (expected != null && expected.ExpenseId != share.ExpenseId)
+            throw new ArgumentException(L.T("The linked purchase has changed."));
+        Write(Profile with { OwedShares = Upsert(Profile.OwedShares, share, s => s.Id == share.Id) });
+    }
+
+    public void DeleteShare(OwedShare expected)
+    {
+        if (!Profile.OwedShares.Contains(expected))
+            throw new InvalidOperationException(L.T("This share changed. Reopen it to see the latest details."));
+        Write(Profile with {
+            OwedShares = Profile.OwedShares.Where(s => s.Id != expected.Id).ToList(),
+            IncomingPayments = Profile.IncomingPayments.Select(p => p.ShareId == expected.Id ? p with { ShareId = null } : p).ToList()
+        });
     }
 
     public void DeleteMoneyIn(IncomingPayment expected)
@@ -242,7 +264,7 @@ public sealed class FinanceProfileStore
 
     public void SaveName(string name) => Write(Profile with { DisplayName = name.Trim() });
     public bool HasFinancialRecords => Profile.MainAccount != null || Profile.FundAccounts.Count + Profile.Items.Count +
-        Profile.PhysicalAssets.Count + Profile.IncomingPayments.Count + Profile.HistoricalSavings.Count + Profile.IncomeReceipts.Count +
+        Profile.PhysicalAssets.Count + Profile.IncomingPayments.Count + Profile.OwedShares.Count + Profile.HistoricalSavings.Count + Profile.IncomeReceipts.Count +
         Profile.Preferences.Count + Profile.Budgets.Count > 0;
     public void SaveRegion(RegionalPreferences preferences)
     {
@@ -291,7 +313,7 @@ public sealed class FinanceProfileStore
         var month = new DateOnly(date.Year, date.Month, 1);
         var edits = changes.ToArray();
         if (edits.Select(e => e.ItemId).Distinct().Count() != edits.Length
-            || edits.Any(e => !Profile.Items.Any(i => i.Id == e.ItemId && i.Kind == RecurringItemKind.FixedCost && i.At(month) is { Active: true })))
+            || edits.Any(e => !Profile.Items.Any(i => i.Id == e.ItemId && i.Kind == RecurringItemKind.FixedCost && i.At(month)?.ChargesIn(month) == true)))
             throw new ArgumentException(L.T("This fixed cost is not active in that month."));
         if (edits.Length == 0) return;
         var accounts = edits.Where(e => e.ChangeAccount).ToDictionary(e => e.ItemId, e => e.AccountId);
@@ -317,15 +339,39 @@ public sealed class FinanceProfileStore
         });
     }
 
-    public void SaveItem(Guid? id, RecurringItemKind kind, DateOnly from, string name, decimal amount, bool active = true, int? expectedDay = null, Guid? accountId = null)
+    public void SetFixedCostCarryFrom(DateOnly date)
     {
-        var item = id.HasValue ? Profile.Items.Single(i => i.Id == id.Value) : new RecurringItem { Kind = kind };
+        if (Profile.FixedCostCarryFrom != date) Write(Profile with { FixedCostCarryFrom = date });
+    }
+
+    public void MoveSubscription(Guid id, bool subscription)
+    {
+        var item = Profile.Items.Single(i => i.Id == id && i.Kind == RecurringItemKind.FixedCost);
+        if (item.IsSubscription == subscription) return;
+        // Only regroup the existing item. Invoice keys and all dated revisions stay intact.
+        Write(Profile with { Items = Profile.Items.Select(i => i.Id == id ? i with { IsSubscription = subscription } : i).ToList() });
+    }
+
+    public void SaveItem(Guid? id, RecurringItemKind kind, DateOnly from, string name, decimal amount, bool active = true, int? expectedDay = null,
+        Guid? accountId = null, bool? billsPreviousMonth = null, SubscriptionBilling? billing = null)
+    {
+        var item = id.HasValue ? Profile.Items.Single(i => i.Id == id.Value) : new RecurringItem { Kind = kind, IsSubscription = billing != null };
         var month = new DateOnly(from.Year, from.Month, 1);
         if (accountId.HasValue && (kind != RecurringItemKind.FixedCost || !Profile.FundAccounts.Any(a => a.Id == accountId)))
             throw new ArgumentException(L.T("Choose an account."));
-        var revision = new RecurringRevision { FromMonth = month, Name = name.Trim(), AmountChf = amount, Active = active, ExpectedDay = expectedDay, AccountId = accountId };
+        var revision = new RecurringRevision { FromMonth = month, Name = name.Trim(), AmountChf = amount, Active = active, ExpectedDay = expectedDay, AccountId = accountId,
+            Billing = billing ?? item.At(month)?.Billing,
+            BillsPreviousMonth = kind == RecurringItemKind.FixedCost ? billsPreviousMonth ?? item.At(month)?.BillsPreviousMonth : null };
         var updated = item with { Revisions = item.Revisions.Where(r => r.FromMonth != month).Append(revision).OrderBy(r => r.FromMonth).ToList() };
-        Write(Profile with { Items = Profile.Items.Where(i => i.Id != item.Id).Append(updated).ToList() });
+        if (billing != null && Profile.FixedCostStatuses.Any(s => s.ItemId == item.Id && s.Paid && updated.At(s.Month)?.ChargesIn(s.Month) != true))
+            throw new ArgumentException(L.T("This schedule would remove a paid invoice. Choose a later start month."));
+        var carryFrom = Profile.FixedCostCarryFrom;
+        if (carryFrom == null && kind == RecurringItemKind.FixedCost && !Profile.Items.Any(i => i.Kind == kind))
+        {
+            var periodStart = SpendingPeriod.For(Profile, DateOnly.FromDateTime(DateTime.Today)).Start;
+            carryFrom = month < periodStart ? month : periodStart;
+        }
+        Write(Profile with { Items = Profile.Items.Where(i => i.Id != item.Id).Append(updated).ToList(), FixedCostCarryFrom = carryFrom });
     }
 
     public DateOnly? EarliestArchiveMonth(Guid itemId)
@@ -354,7 +400,7 @@ public sealed class FinanceProfileStore
     public void SetFixedCostPaid(Guid itemId, DateOnly date, bool paid, DateOnly? paidOn = null)
     {
         var month = new DateOnly(date.Year, date.Month, 1);
-        if (!Profile.Items.Any(i => i.Id == itemId && i.Kind == RecurringItemKind.FixedCost && i.At(month) is { Active: true }))
+        if (!Profile.Items.Any(i => i.Id == itemId && i.Kind == RecurringItemKind.FixedCost && i.At(month)?.ChargesIn(month) == true))
             throw new ArgumentException(L.T("This fixed cost is not active in that month."));
         var id = FixedCostStatus.Key(itemId, month);
         var previous = Profile.FixedCostStatuses.FirstOrDefault(s => s.Id == id);
@@ -474,6 +520,10 @@ public sealed class FinanceProfileStore
                 a.FineGrams.HasValue && PhysicalAsset.SpotId(a.Kind) == null ||
                 a.SpotPerGram is decimal spot && (spot <= 0 || a.FineGrams is not decimal grams || PhysicalAsset.MetalValue(grams, spot) != a.Value)))
             throw new ArgumentException(L.T("Check the asset name, value and valuation date."));
+        if (profile.OwedShares is null || profile.OwedShares.DistinctBy(s => s.Id).Count() != profile.OwedShares.Count ||
+            profile.OwedShares.Any(s => s.Id == Guid.Empty || string.IsNullOrWhiteSpace(s.Person) || s.Person.Length > 100 ||
+                string.IsNullOrWhiteSpace(s.Reason) || s.Reason.Length > 300 || !Money(s.Amount) || s.Amount <= 0))
+            throw new ArgumentException(L.T("Enter a person, a reason and a positive share amount."));
         if (profile.IncomingPayments is null || profile.IncomingPayments.DistinctBy(p => p.Id).Count() != profile.IncomingPayments.Count ||
             profile.IncomingPayments.Any(p => p.Id == Guid.Empty || p.Date == default || !Money(p.Amount) || p.Amount <= 0 ||
                 !Enum.IsDefined(p.Kind) || p.Note is null || p.Note.Length > 300 || p.ExpenseId.HasValue && p.Kind != MoneyInKind.Repayment ||
@@ -501,6 +551,11 @@ public sealed class FinanceProfileStore
             || profile.FixedCostStatuses.Any(s => s.ItemId == Guid.Empty || !Month(s.Month) || s.Id != FixedCostStatus.Key(s.ItemId, s.Month))
             || profile.Items.Select(i => i.Id).Distinct().Count() != profile.Items.Count
             || profile.Items.Any(i => i.Id == Guid.Empty || !Enum.IsDefined(i.Kind) || i.Revisions is null || i.Revisions.Count == 0
+                || i.IsSubscription && i.Kind != RecurringItemKind.FixedCost
+                || i.Revisions.Any(r => r.Billing is { } b && (i.Kind != RecurringItemKind.FixedCost
+                    || b.AnnualMonth is < 1 or > 12 || b.NoticeDays is < 0 or > 365
+                    || b.FirstCharge is DateOnly first && (first.Day != r.ExpectedDay || b.AnnualMonth is int annual && first.Month != annual)
+                    || b.OriginalCurrency != null && (!L.Currencies.Contains(b.OriginalCurrency) || b.OriginalAmount is not > 0 || b.RateDate == null)))
                 || i.Revisions.Select(r => r.FromMonth).Distinct().Count() != i.Revisions.Count
                 || i.Revisions.Any(r => !Month(r.FromMonth) || string.IsNullOrWhiteSpace(r.Name) || !Money(r.AmountChf) || r.ExpectedDay is < 1 or > 31))
             || profile.Preferences.Select(p => p.FromMonth).Distinct().Count() != profile.Preferences.Count

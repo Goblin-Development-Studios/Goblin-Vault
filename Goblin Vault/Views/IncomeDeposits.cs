@@ -25,12 +25,12 @@ internal static class IncomeDeposits
             editMonth.ContentLayout = new(Microsoft.Maui.Controls.Button.ButtonContentLayout.ImagePosition.Right, 8);
             editMonth.HorizontalOptions = LayoutOptions.Center;
             editMonth.BackgroundColor = Colors.Transparent; editMonth.BorderWidth = 0;
-            editMonth.Padding = new Thickness(4, 0); editMonth.FontSize = 21; editMonth.TextColor = Ink;
+            editMonth.Padding = new Thickness(4, 0); editMonth.FontSize = 17; editMonth.TextColor = Ink;
             SemanticProperties.SetDescription(editMonth, $"{L.Month(month)} · {L.T("Edit this month's income")}");
             ToolTipProperties.SetText(editMonth, L.T("Edit this month's income"));
         }
         content.Add(PeriodNavigation(L.Month(month), month.Year > 1900 ? () => Move(-1) : null,
-            month.Year < 9998 ? () => Move(1) : null, captionButton: editMonth));
+            month.Year < 9998 ? () => Move(1) : null, captionControl: editMonth));
         foreach (var item in rows)
         {
             deposits.TryGetValue(item.ItemId, out var deposit);
