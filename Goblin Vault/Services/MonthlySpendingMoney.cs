@@ -11,6 +11,16 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
     public decimal MoneyIn { get; init; }
     public decimal Left => Received + MoneyIn - OpeningOverdraft - Everyday - FixedCosts - Bills - BillReserve - GoalSaving - Transfers - PlannedPurchases;
 
+    public decimal ProjectedLeft(SpendingPeriod period, DateOnly today)
+    {
+        if (period.AwaitingFirstSalary || today < period.Start || today >= period.End) return Left;
+        var elapsed = today.DayNumber - period.Start.DayNumber + 1;
+        // Left already accounts for past expenses and this period's commitments.
+        // Only extend the daily spending rate over the days after today.
+        var remaining = period.End.DayNumber - today.DayNumber;
+        return Left - decimal.Round(Everyday * remaining / elapsed, 2, MidpointRounding.AwayFromZero);
+    }
+
     public static MonthlySpendingMoney Build(FinanceProfileStore store, IEnumerable<Transaction> expenses, PaymentBook bills,
         IEnumerable<SavingsGoalMovement> movements, DateOnly today, IReadOnlyCollection<RecurringExpense>? purchases = null) =>
         Build(store.Profile, expenses, bills, movements, today, purchases);

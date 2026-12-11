@@ -24,6 +24,7 @@
     <Compile Include="../../Goblin Vault/Models/PaymentPlan.cs" Link="PaymentPlan.cs" />
     <Compile Include="../../Goblin Vault/Models/Transaction.cs" Link="Transaction.cs" />
     <Compile Include="../../Goblin Vault/Models/ExpenseItem.cs" Link="ExpenseItem.cs" />
+    <Compile Include="../../Goblin Vault/Models/OrderFees.cs" />
     <Compile Include="../../Goblin Vault/Models/RecurringExpense.cs" />
     <Compile Include="../../Goblin Vault/Models/RepeatPattern.cs" />
     <Compile Include="../../Goblin Vault/Models/PeriodBudget.cs" />

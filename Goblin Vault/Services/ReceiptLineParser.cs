@@ -8,6 +8,8 @@ namespace Goblin_Vault.Services;
 internal sealed record ReceiptLines(decimal? Total, decimal Rounding, bool HasRounding, IReadOnlyList<ReceiptProductSuggestion> Items, IReadOnlyList<string> Warnings)
 {
     internal ReceiptProductSuggestion? SummaryCandidate { get; init; }
+    public OrderFees Fees { get; init; }
+    public bool HasFeeLines { get; init; }
 }
 
 internal static class ReceiptLineParser
@@ -36,6 +38,42 @@ internal static class ReceiptLineParser
     private static readonly Regex Noise = new(@"^(?:sub[ -]?total|subtotale|zwischensumme|sous.total|mwst|mehrwertsteuer|vat|tax|tva|iva|cash|bar|barzahlung|change|rückgeld|rueckgeld|wechselgeld|resto|rendu|visa|mastercard|maestro|twint|karte|kartenzahlung|card|carte|pagamento|pagato|contanti|bezahlt|paid|payment|betrag|tel|telefon|phone|www|https?|email|datum|date|data|zeit|time|ora|kasse|cassa|caisse|cashier|terminal|transaktion|transaction|beleg|bon|receipt|quittung|rechnung|adresse|address|filiale|store|uid|ust|n[°º]|danke|merci|grazie|thank)\b", Options);
     private static readonly Regex Header = new(@"^['|\s]*(?:[Mm]\s+)?(?:artikel|article|produkt|product|description|beschreibung|bezeichnung|descrizione|menge|quantity|qty|quantità|anzahl|preis|price|prezzo)\b", Options);
     private static readonly Regex Multiplier = new(@"(?:(?<quantity>\d+(?:[.,]\d+)?)\s*(?:kg|g|l)?\s*[x×*]\s*)$", Options);
+    private static readonly Regex FeeLine = new(
+        @"^(?:(?<service>service\s*(?:fees?|gebühr(?:en)?|kosten|charge)|frais de service|(?:costi|spese) di servizio)|delivery\s*(?:fees?|charge|costs?)|liefer(?:gebühr(?:en)?|kosten)|frais de livraison|(?:costi|spese) di consegna)\b\s*:?\s*(?<value>.*)$", Options);
+    internal static readonly Regex OrderNumber = new(@"^(?:order\s*(?:no\b\.?|number\b|#)|bestellnummer\b|numero ordine\b)", Options);
+    private static readonly Regex Free = new(@"^(?:free|gratis|kostenlos|gratuit[e]?|gratuit[ao])$", Options);
+    private static readonly Regex OrderSubtotal = new(@"^(?:sub[\s-]?total[e]?|zwischensumme|sous.total)\b", Options);
+
+    // Keep the original row numbers for scanner feedback. Blank the consumed
+    // lines so a detached fee price cannot be assigned to a menu item.
+    private static (OrderFees Fees, bool Found) ReadFees(string[] lines, int end, List<string> warnings)
+    {
+        decimal service = 0, delivery = 0;
+        bool found = false;
+        for (int i = 0; i < end; i++)
+        {
+            var fee = FeeLine.Match(Regex.Replace(lines[i], @"\s+", " "));
+            if (!fee.Success) continue;
+            var value = fee.Groups["value"].Value.TrimStart('+', ' ');
+            bool TryAmount(string text, out decimal amount)
+            {
+                amount = 0;
+                return Free.IsMatch(text) || TryPrice(text, out var label, out amount) && label.Length == 0 && amount >= 0;
+            }
+            if ((value.Length == 0 || Regex.IsMatch(value, "^" + Currency + "$", Options)) && i + 1 < end &&
+                TryAmount(lines[i + 1], out _))
+            {
+                value = lines[i + 1];
+                lines[i + 1] = "";
+            }
+            found = true;
+            lines[i] = "";
+            if (!TryAmount(value, out var cost)) { warnings.Add("Check the service and delivery fees against the receipt."); continue; }
+            if (fee.Groups["service"].Success) service += cost;
+            else delivery += cost;
+        }
+        return (new(service, delivery), found);
+    }
     private static readonly Regex UnitPrice = new(@"\s+(?:\d+(?:[.,]\d+)?\s*(?:kg|g|l)?\s*[x×*]\s*" + Number + @"|\d+\s+" + Number + @"|" + Number + @"\s+\d+|" + Number + @")\s*$", Options);
 
     public static ReceiptLines Parse(IReadOnlyList<string> rawLines, string merchant)
@@ -92,6 +130,9 @@ internal static class ReceiptLineParser
             if (total.HasValue && total != price) warnings.Add("More than one receipt total was found. Check the total.");
             total ??= price;
         }
+        var (fees, hasFeeLines) = ReadFees(lines, end, warnings);
+        var orderHeader = Array.FindIndex(lines, 0, Math.Min(end, 10), line => OrderNumber.IsMatch(line));
+        var order = hasFeeLines || orderHeader >= 0 || lines.Any(line => Regex.IsMatch(line, @"^(?:ordered on|total paid)\b", Options));
         string? pending = null;
         var pendingIndex = -1;
         var header = Array.FindIndex(lines, 0, end, line => Header.IsMatch(line) && !TryPrice(line, out _, out _));
@@ -100,7 +141,7 @@ internal static class ReceiptLineParser
         var started = header >= 0;
         void Unpriced()
         {
-            if (pending is not null && started)
+            if (pending is not null && started && !order)
             {
                 var name = Regex.Replace(pending, @"\s+[\dOIl]+[.,][\dOIlSB]{2}\s*$", "");
                 items.Add(new() { ProductName = CleanName(name), SourceText = pending, SourceRows = [pendingIndex] });
@@ -108,9 +149,15 @@ internal static class ReceiptLineParser
             }
             pending = null;
         }
-        for (var i = Math.Max(0, header + 1); i < end; i++)
+        for (var i = Math.Max(orderHeader, header) + 1; i < end; i++)
         {
             var line = hasTaxColumn ? TaxPrefix.Replace(lines[i], "") : lines[i];
+            if (order && OrderSubtotal.IsMatch(line))
+            {
+                pending = null;
+                if (!TryPrice(line, out _, out _) && i + 1 < end && TryPrice(lines[i + 1], out var caption, out _) && caption.Length == 0) i++;
+                continue;
+            }
             // The register can print quantity × unit price above a fully priced product.
             if (pending is null && QuantityDetail.IsMatch(line)) continue;
             if (line.Length == 0 || line == merchant || !line.Any(char.IsLetter) && !line.Any(char.IsDigit)) continue;
@@ -167,7 +214,7 @@ internal static class ReceiptLineParser
                     name = name[..multiplier.Index].Trim();
                 }
                 else name = UnitPrice.Replace(" " + name, "").Trim();
-                name = CleanName(name);
+                name = CleanName(order ? name.TrimEnd('+', ' ') : name);
                 var source = line;
                 int[] positions = [i];
                 if (pending is not null && (name.Length == 0 || Regex.IsMatch(name, @"^\d+(?:[.,]\d+)?\s*(?:ml|cl|dl|l|g|kg)\b", Options)))
@@ -177,6 +224,15 @@ internal static class ReceiptLineParser
                     name = CleanName(pending + " " + name); pending = null;
                 }
                 else Unpriced();
+                if (order)
+                {
+                    // App receipts print the extended price, then repeat the dish
+                    // name below it. Keep paid extras and repeated dishes distinct.
+                    name = Regex.Replace(name, @"^1\s+(?=\p{L})", "");
+                    var comma = name.IndexOf(',');
+                    if (comma > 0 && comma + 1 < name.Length && name[..comma].StartsWith(name[(comma + 1)..].Trim(), StringComparison.OrdinalIgnoreCase))
+                        name = name[..comma];
+                }
                 if (name.Length == 0 || !name.Any(char.IsLetter))
                 {
                     warnings.Add("Some prices could not be matched to a product. Check the receipt photo.");
@@ -202,7 +258,7 @@ internal static class ReceiptLineParser
             && items[^1] is { AmountChf: decimal candidate, SourceRows: [var row] }
             && candidate > 0 && row == end - 1 && IsFollowingTender(lines[end], candidate)
             && items.Take(items.Count - 1).All(item => item.AmountChf.HasValue)
-            && items.Take(items.Count - 1).Sum(item => item.AmountChf!.Value) + rounding == candidate)
+            && items.Take(items.Count - 1).Sum(item => item.AmountChf!.Value) + rounding + fees.Total == candidate)
         {
             if (SharedScannerModel.SummaryShape(lines[row])) summaryCandidate = items[^1];
             if ((Models?.Current ?? ReceiptLineModel.Bundled).Predict(ReceiptLineModel.Encode(lines[row], row, lines.Length)) == ReceiptLineRole.Total || summaryCandidate != null && SharedTotal?.Invoke() == true)
@@ -213,9 +269,10 @@ internal static class ReceiptLineParser
         }
         if (!total.HasValue) warnings.Add("The receipt total could not be read. Enter the printed total before saving.");
         if (items.Count == 0) warnings.Add("No products could be read. Try a clearer photo or add the products manually.");
-        else if (total.HasValue && items.All(p => p.AmountChf.HasValue) && items.Sum(p => p.AmountChf!.Value) + rounding != total.Value)
+        else if (total.HasValue && items.All(p => p.AmountChf.HasValue) && items.Sum(p => p.AmountChf!.Value) + rounding + fees.Total != total.Value)
             warnings.Add("The detected products do not match the receipt total. Check missing items, prices and discounts.");
-        return new(total, rounding, hasRounding, items, warnings.Distinct().ToArray()) { SummaryCandidate = summaryCandidate };
+        return new(total, rounding, hasRounding, items, warnings.Distinct().ToArray()) {
+            SummaryCandidate = summaryCandidate, Fees = fees, HasFeeLines = hasFeeLines };
     }
 
     // A second OCR pass may resolve a digit in a printed discount reference.
@@ -273,7 +330,7 @@ internal static class ReceiptLineParser
         compact = SummaryCurrency.Replace(compact, "");
         compact = Regex.Replace(compact, @"^to[ti7][aä][l1i]", "total", Options);
         compact = Regex.Replace(compact, @"^(total)\[\d{1,4}[il]?$", "$1", Options);
-        return TotalLabel.IsMatch(compact);
+        return TotalLabel.IsMatch(compact) || Regex.IsMatch(compact, @"^(?:totalpaid|amountpaid|gesamtbezahlt|bezahlterbetrag|totalepagato|totalpayé)$", Options);
     }
 
     private static bool IsNoise(string line) => Noise.IsMatch(line) || FooterTotal.IsMatch(line)

@@ -18,7 +18,11 @@ public sealed record RecurringExpense
     public string Merchant { get; init; } = "";
     public string Description { get; init; } = "";
     public decimal AmountChf { get; init; }
-    public decimal RoundingChf { get; init; }
+    // Match the backwards-compatible adjustment in StoredTransactionRecord.
+    [System.Text.Json.Serialization.JsonPropertyName("RoundingChf")]
+    public decimal ReceiptAdjustment { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public OrderFees Fees { get; init; }
     public Guid CategoryId { get; init; }
     public IReadOnlyList<ExpenseItem> Items { get; init; } = [];
 
@@ -57,7 +61,7 @@ public sealed record RecurringExpense
 
     public Transaction Draft(DateOnly due, IReadOnlyList<Category> categories) => new() {
         Id = ExpenseId(due), Date = due, Merchant = Merchant, Description = Description, AmountChf = AmountChf,
-        RoundingChf = RoundingChf, Items = Items, Category = categories.FirstOrDefault(c => c.Id == CategoryId),
+        RoundingChf = ReceiptAdjustment - Fees.Total, Fees = Fees, Items = Items, Category = categories.FirstOrDefault(c => c.Id == CategoryId),
         OriginalSourceRef = SourceRef(), AccountId = AccountId
     };
 }

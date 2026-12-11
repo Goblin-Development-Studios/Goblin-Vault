@@ -7,26 +7,29 @@ namespace Goblin_Vault.Views;
 public sealed partial class OverviewPage
 {
     private const int FixedCostsPerPage = 5;
-    private int _fixedCostsPage, _subscriptionsPage;
-    private bool _subscriptionsExpanded = true;
+    private int _fixedCostsPage;
+    private int _visibleSubscriptions = FixedCostsPerPage;
     private DateOnly _fixedCostsPeriodStart;
 
     private sealed record FixedCostRow(string Name, decimal Amount, DateOnly? Due, bool Paid, string Detail,
         Guid Id, DateOnly Month, bool ManagedInPayments = false);
 
-    private View FixedCostsCard(FinanceProfileStore store, PaymentBook payments, SpendingPeriod period, DateOnly today, bool subscriptions = false)
+    private View FixedCostsCard(FinanceProfileStore store, PaymentBook payments, SpendingPeriod period, DateOnly today,
+        IReadOnlyDictionary<Guid, RecurringRevision>? activeSubscriptions = null)
     {
+        var subscriptions = activeSubscriptions != null;
         if (_fixedCostsPeriodStart != period.Start)
         {
             _fixedCostsPeriodStart = period.Start;
-            _fixedCostsPage = _subscriptionsPage = 0;
+            _fixedCostsPage = 0;
+            _visibleSubscriptions = FixedCostsPerPage;
         }
         var costs = new List<FixedCostRow>();
         decimal carried = 0;
         var paidMonths = store.Profile.FixedCostStatuses.Where(s => s.Paid).ToDictionary(s => s.Id);
         foreach (var (month, item) in period.FixedCosts(store.Profile))
         {
-            if (item.IsSubscription != subscriptions) continue;
+            if (item.IsSubscription != subscriptions || activeSubscriptions != null && !activeSubscriptions.ContainsKey(item.ItemId)) continue;
             var due = item.DueDate(month);
             paidMonths.TryGetValue(FixedCostStatus.Key(item.ItemId, month), out var paid);
             var detail = MonthlyFixedCostEditor.InvoiceDetails(item, month);
@@ -57,19 +60,69 @@ public sealed partial class OverviewPage
         var rows = costs.OrderBy(r => r.Paid).ThenByDescending(r => r.Paid ? r.Month : DateOnly.MinValue)
             .ThenBy(r => r.Due ?? DateOnly.MaxValue).ThenBy(r => r.Name, StringComparer.Create(L.LanguageCulture, true)).ThenBy(r => r.Month)
             .GroupBy(r => (r.ManagedInPayments, r.Id)).Select(g => g.ToArray()).ToArray();
-        var heading = Info(Text(L.T(subscriptions ? "Subscriptions" : "Your fixed costs"), 20, bold: true), L.T("This list includes bills due or paid this period and earlier unpaid bills. For an early payment, choose Pay a bill by due month and enter the bank date."), subscriptions ? "subscription-checklist-info" : "fixed-checklist-info");
+        var heading = Info(Text(L.T(subscriptions ? "Subscriptions" : "Your fixed costs"), 20, bold: true),
+            L.T(subscriptions ? "Active subscriptions appear here even when they renew later. Only invoices for this period and overdue bills count towards spending."
+                : "This list includes bills due or paid this period and earlier unpaid bills. For an early payment, choose Pay a bill by due month and enter the bank date."), subscriptions ? "subscription-checklist-info" : "fixed-checklist-info");
         var regular = Stack();
         if (carried > 0) regular.Add(Text(L.F($"Unpaid from earlier periods · {L.Money(carried)}"), 16, bold: true));
-        if (rows.Length > 0)
+        if (activeSubscriptions is { } active)
+        {
+            var invoices = rows.ToDictionary(group => group[0].Id);
+            var renewals = SubscriptionPlanner.Next(store.Profile, today).ToDictionary(r => r.Id);
+            DateOnly? UpcomingDeadline(Guid id) =>
+                renewals.GetValueOrDefault(id)?.Deadline is DateOnly deadline && deadline >= today && deadline <= today.AddDays(7)
+                    ? deadline : null;
+            // Keep invoice actions tied to the correct billing month. A trial or
+            // annual plan with no invoice here gets a renewal preview only.
+            var ids = rows.Select(group => group[0].Id)
+                .Concat(active.Keys.Where(id => !invoices.ContainsKey(id))
+                    .OrderBy(id => renewals.GetValueOrDefault(id)?.Date ?? DateOnly.MaxValue)
+                    .ThenBy(id => active[id].Name, StringComparer.Create(L.LanguageCulture, true)))
+                .OrderBy(id => UpcomingDeadline(id) ?? DateOnly.MaxValue).ToArray();
+            var table = Stack();
+            table.AutomationId = "home-subscriptions";
+            var more = Button(L.T("Load more"));
+            more.AutomationId = "load-more-subscriptions";
+            void Append()
+            {
+                while (table.Count < Math.Min(ids.Length, _visibleSubscriptions))
+                {
+                    var id = ids[table.Count];
+                    var revision = active[id];
+                    var entry = Stack();
+                    if (table.Count > 0) entry.Add(new BoxView { Color = Line, HeightRequest = 1 });
+                    renewals.TryGetValue(id, out var renewal);
+                    if (invoices.TryGetValue(id, out var group))
+                    {
+                        entry.Add(InvoiceRows(group));
+                        if (UpcomingDeadline(id) is DateOnly deadline)
+                            entry.Add(Text(L.F($"Cancel by {L.Date(deadline)}"), 14, Color.FromArgb("#81591C"), true));
+                    }
+                    else
+                    {
+                        var price = revision.Billing?.AnnualMonth != null ? L.F($"{L.Money(revision.AmountChf)} / year") : L.F($"{L.Money(revision.AmountChf)} / month");
+                        entry.Add(Text($"{MonthlyFixedCosts.DisplayName(revision)} · {price}", 15, bold: true));
+                        if (renewal != null) entry.Add(SubscriptionViews.RenewalLabel(renewal));
+                    }
+                    table.Add(entry);
+                }
+                more.IsVisible = table.Count < ids.Length;
+            }
+            more.Clicked += (_, _) => { _visibleSubscriptions += FixedCostsPerPage; Append(); };
+            Append();
+            regular.Add(table);
+            if (ids.Length > FixedCostsPerPage) regular.Add(more);
+        }
+        else if (rows.Length > 0)
         {
             var table = Stack();
             var pager = new PagingFooter();
-            var page = subscriptions ? _subscriptionsPage : _fixedCostsPage;
+            var page = _fixedCostsPage;
             pager.PageRequested += step => { page += step; ShowPage(); };
             void ShowPage()
             {
                 page = Math.Clamp(page, 0, (rows.Length - 1) / FixedCostsPerPage);
-                if (subscriptions) _subscriptionsPage = page; else _fixedCostsPage = page;
+                _fixedCostsPage = page;
                 var start = page * FixedCostsPerPage;
                 var count = Math.Min(FixedCostsPerPage, rows.Length - start);
                 table.Clear();
@@ -84,7 +137,7 @@ public sealed partial class OverviewPage
             regular.Add(table);
             regular.Add(pager);
         }
-        else regular.Add(Text(L.T(subscriptions ? "No subscriptions due this period." : "Add rent or insurance under Plans → Fixed costs."), 14, Muted));
+        else regular.Add(Text(L.T("Add rent or insurance under Plans → Fixed costs."), 14, Muted));
 
         var manageLabel = L.T(subscriptions ? "Manage subscriptions" : "Manage fixed costs");
         var manage = Button(manageLabel);
@@ -102,21 +155,7 @@ public sealed partial class OverviewPage
         };
         regular.Add(manage);
         regular.Add(options);
-        if (!subscriptions) return Card(heading, regular);
-        var toggle = Button("");
-        toggle.AutomationId = "home-subscriptions";
-        var reminders = SubscriptionPlanner.Reminders(store.Profile, today).ToArray();
-        void Expand(bool open)
-        {
-            _subscriptionsExpanded = regular.IsVisible = open;
-            toggle.Text = (open ? "− " : "+ ") + L.Money(costs.Sum(r => r.Amount));
-        }
-        toggle.Clicked += (_, _) => Expand(!_subscriptionsExpanded);
-        Expand(_subscriptionsExpanded);
-        var panel = Stack(WithActions(heading, toggle, 360));
-        foreach (var reminder in reminders) panel.Add(Text(reminder, 14, Color.FromArgb("#81591C"), true));
-        panel.Add(regular);
-        return Card(panel);
+        return Card(heading, regular);
 
         View InvoiceRows(FixedCostRow[] months)
         {

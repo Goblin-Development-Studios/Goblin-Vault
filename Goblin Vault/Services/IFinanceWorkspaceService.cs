@@ -49,7 +49,8 @@ public interface IFinanceWorkspaceService
         bool? dateIsMonthOnly = null,
         decimal? roundingChf = null,
         Guid? accountId = null,
-        bool changeAccount = false);
+        bool changeAccount = false,
+        OrderFees? fees = null);
 
     bool ApproveTransaction(Guid transactionId);
     bool ChangePayingAccount(Guid transactionId, Guid? accountId);

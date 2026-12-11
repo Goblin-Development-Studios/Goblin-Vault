@@ -8,6 +8,18 @@ internal static class SpendingPeriodChecks
         var nov = new DateOnly(2025, 11, 1);
         var dec = nov.AddMonths(1);
         var pay = nov.AddDays(22);
+        var window = new SpendingPeriod(pay, dec.AddDays(21), dec, false, false);
+        var spend = new MonthlySpendingMoney(2000, 0, 1570, 400, 20, 0, 0, 9.90m);
+        var asOf = dec.AddDays(10);
+        check(spend.ProjectedLeft(window, asOf) == -908.85m && spend.Left == .10m,
+            "ten rappen left minus eleven days at the unrounded spending rate forecasts a shortfall without changing Home");
+        check((spend with { MoneyIn = 1000 }).ProjectedLeft(window, asOf) == 91.15m &&
+            (spend with { MoneyIn = 908.85m }).ProjectedLeft(window, asOf) == 0m,
+            "incoming money changes the projected remainder without changing the spending rate or deducting bills twice");
+        check((spend with { OpeningOverdraft = 50 }).ProjectedLeft(window, asOf) == -958.85m &&
+            spend.ProjectedLeft(window, window.End) == spend.Left &&
+            spend.ProjectedLeft(window with { AwaitingFirstSalary = true }, asOf) == spend.Left,
+            "the forecast keeps existing deficits and stops extrapolating on the final day or while waiting for the first salary");
         var store = new FinanceProfileStore(Path.Combine(root, "cycle.json"), new() { Categories = [new() { Name = "Other" }] });
         store.SaveItem(null, RecurringItemKind.Income, nov, "Salary", 2000, expectedDay: 23);
         var salary = store.Profile.Items.Single().Id;

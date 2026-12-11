@@ -486,7 +486,7 @@ public sealed partial class AccountSync
         foreach (var (_, record) in data["transactions"]!.AsObject())
         {
             var transaction = record!.Deserialize<Goblin_Vault.Repositories.StoredTransactionRecord>()!;
-            ProductSpending.Validate(transaction.Items, transaction.AmountChf, transaction.RoundingChf);
+            ProductSpending.Validate(transaction.Items, transaction.AmountChf, transaction.ReceiptAdjustment - transaction.Fees.Total, transaction.Fees);
         }
         foreach (var key in new[] { "transactions", "savingsGoals", "savingsGoalMovements" })
         {

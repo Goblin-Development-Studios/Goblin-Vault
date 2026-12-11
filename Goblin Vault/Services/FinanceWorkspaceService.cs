@@ -259,7 +259,7 @@ public sealed class FinanceWorkspaceService : IFinanceWorkspaceService
         Category category,
         IReadOnlyList<ExpenseItem>? items = null,
         bool? dateIsMonthOnly = null,
-        decimal? roundingChf = null, Guid? accountId = null, bool changeAccount = false)
+        decimal? roundingChf = null, Guid? accountId = null, bool changeAccount = false, OrderFees? fees = null)
     {
         var updated = ReplaceTransaction(transactionId, transaction => CopyTransaction(
             transaction,
@@ -269,7 +269,7 @@ public sealed class FinanceWorkspaceService : IFinanceWorkspaceService
             amountChf: amountChf,
             category: category,
             items: items,
-            dateIsMonthOnly: dateIsMonthOnly, roundingChf: roundingChf, accountId: accountId, changeAccount: changeAccount));
+            dateIsMonthOnly: dateIsMonthOnly, roundingChf: roundingChf, accountId: accountId, changeAccount: changeAccount, fees: fees));
 
         if (updated)
         {
@@ -349,7 +349,7 @@ public sealed class FinanceWorkspaceService : IFinanceWorkspaceService
         Guid? receiptId = null,
         IReadOnlyList<ExpenseItem>? items = null,
         bool? dateIsMonthOnly = null,
-        decimal? roundingChf = null, Guid? accountId = null, bool changeAccount = false)
+        decimal? roundingChf = null, Guid? accountId = null, bool changeAccount = false, OrderFees? fees = null)
     {
         return new Transaction
         {
@@ -357,7 +357,8 @@ public sealed class FinanceWorkspaceService : IFinanceWorkspaceService
             Date = date ?? transaction.Date,
             DateIsMonthOnly = dateIsMonthOnly ?? transaction.DateIsMonthOnly,
             Description = description ?? transaction.Description,
-            Items = ProductSpending.Validate(items ?? transaction.Items, amountChf ?? transaction.AmountChf, roundingChf ?? transaction.RoundingChf),
+            Items = ProductSpending.Validate(items ?? transaction.Items, amountChf ?? transaction.AmountChf, roundingChf ?? transaction.RoundingChf, fees ?? transaction.Fees),
+            Fees = fees ?? transaction.Fees,
             RoundingChf = roundingChf ?? transaction.RoundingChf,
             Merchant = merchant ?? transaction.Merchant,
             AmountChf = amountChf ?? transaction.AmountChf,

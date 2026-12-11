@@ -476,7 +476,7 @@ internal static class ExpenseEditor
                 var plan = new RecurringExpense { Id = expectedPlan?.Id ?? transactionId, OriginalDate = expectedPlan?.OriginalDate ?? transactionDate,
                     First = keepDates ? expectedPlan!.First : transactionDate, SkippedThrough = keepDates ? expectedPlan!.SkippedThrough : null,
                     AccountId = payingAccount, Pattern = pattern, Frequency = frequency, Merchant = merchant.Text, Description = note, AmountChf = money, Items = items,
-                    RoundingChf = products.Rounding, CategoryId = selectedCategory.Id };
+                    ReceiptAdjustment = products.Rounding + products.Fees.Total, Fees = products.Fees, CategoryId = selectedCategory.Id };
                 schedules.Change(expectedPlan, plan);
                 expectedPlan = plan;
                 if (planOnly)
@@ -506,7 +506,7 @@ internal static class ExpenseEditor
             var current = workspace.Transactions.FirstOrDefault(t => t.Id == transactionId);
             if (current is not null)
             {
-                workspace.UpdateTransaction(current.Id, transactionDate, note, merchant.Text, money, selectedCategory, items, precision.SelectedIndex == 1, products.Rounding, payingAccount, changeAccount: true);
+                workspace.UpdateTransaction(current.Id, transactionDate, note, merchant.Text, money, selectedCategory, items, precision.SelectedIndex == 1, products.Rounding, payingAccount, changeAccount: true, fees: products.Fees);
                 // Replacing through the workspace retains import IDs, payment flags and audit dates.
                 if (receipt is not null && current.ReceiptId != receipt.Id) workspace.AttachReceipt(current.Id, receipt.Id);
                 workspace.ApproveTransaction(current.Id);
@@ -514,7 +514,7 @@ internal static class ExpenseEditor
             else
             {
                 workspace.AddImportedTransactions([new Transaction { Id = transactionId, Date = transactionDate, Description = note, Merchant = merchant.Text.Trim(),
-                    AccountId = payingAccount, AmountChf = money, Items = items, RoundingChf = products.Rounding, DateIsMonthOnly = precision.SelectedIndex == 1, Category = selectedCategory, ReviewStatus = ReviewStatus.Approved,
+                    AccountId = payingAccount, AmountChf = money, Items = items, RoundingChf = products.Rounding, Fees = products.Fees, DateIsMonthOnly = precision.SelectedIndex == 1, Category = selectedCategory, ReviewStatus = ReviewStatus.Approved,
                     SourceType = receipt is null ? SourceType.Manual : SourceType.Receipt, ReceiptId = receipt?.Id,
                     OriginalSourceRef = (occurrence?.Plan ?? matchedPlan ?? expectedPlan)?.SourceRef() }]);
             }

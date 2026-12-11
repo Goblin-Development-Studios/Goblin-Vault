@@ -264,6 +264,8 @@ public sealed partial class ActivityPage : FinancePage
         {
             foreach (var item in t.Items)
                 form.Form.Add(Text($"{item.ProductName} · {ProductSpending.CategoryOf(t, item)} · {L.Money(item.AmountChf)}"));
+            if (t.Fees.Service > 0) form.Form.Add(Text(L.T("Service fee") + " · " + L.Money(t.Fees.Service), 14, Muted));
+            if (t.Fees.Delivery > 0) form.Form.Add(Text(L.T("Delivery fee") + " · " + L.Money(t.Fees.Delivery), 14, Muted));
             form.Form.Add(Button(L.T("Edit expense"), () => ExpenseEditor.Open(form, CloseDetails, t), true));
         }
         else if (e.Receipt is { } p)

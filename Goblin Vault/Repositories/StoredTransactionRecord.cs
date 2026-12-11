@@ -10,7 +10,12 @@ internal sealed class StoredTransactionRecord
     public string Description { get; init; } = string.Empty;
     public IReadOnlyList<ExpenseItem> Items { get; init; } = Array.Empty<ExpenseItem>();
     public string Merchant { get; init; } = string.Empty;
-    public decimal RoundingChf { get; init; }
+    // Older clients require Items + RoundingChf == AmountChf for sync. Keep
+    // that wire total and split out the actual fees when reading the record.
+    [System.Text.Json.Serialization.JsonPropertyName("RoundingChf")]
+    public decimal ReceiptAdjustment { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public OrderFees Fees { get; init; }
     public decimal AmountChf { get; init; }
     public string? CategoryName { get; init; }
     public Guid? CategoryId { get; init; }
@@ -37,7 +42,8 @@ internal sealed class StoredTransactionRecord
             DateIsMonthOnly = transaction.DateIsMonthOnly,
             Description = transaction.Description,
             Items = transaction.Items,
-            RoundingChf = transaction.RoundingChf,
+            ReceiptAdjustment = transaction.RoundingChf + transaction.Fees.Total,
+            Fees = transaction.Fees,
             Merchant = transaction.Merchant,
             AmountChf = transaction.AmountChf,
             CategoryName = transaction.Category?.Name,
@@ -73,7 +79,8 @@ internal sealed class StoredTransactionRecord
             Date = date,
             DateIsMonthOnly = DateIsMonthOnly,
             Description = Description,
-            RoundingChf = RoundingChf,
+            RoundingChf = ReceiptAdjustment - Fees.Total,
+            Fees = Fees,
             Items = (Items ?? []).Select(item =>
                 categories.FirstOrDefault(c => c.Id == item.CategoryId) is { } current && current.Name != item.CategoryName
                     ? item with { CategoryName = current.Name } : item).ToArray(),

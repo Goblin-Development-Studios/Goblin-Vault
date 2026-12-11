@@ -15,6 +15,8 @@ public sealed class ReceiptOcrSuggestion
     public decimal? AmountChf { get; init; }
     public bool HasRounding { get; init; }
     public decimal RoundingChf { get; init; }
+    public OrderFees Fees { get; init; }
+    public bool HasFeeLines { get; init; }
     public decimal Confidence { get; init; }
     public string Summary { get; init; } = string.Empty;
     public IReadOnlyList<string> Signals { get; init; } = Array.Empty<string>();
@@ -22,7 +24,7 @@ public sealed class ReceiptOcrSuggestion
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     internal ReceiptProductSuggestion? SummaryCandidate { get; init; }
     public bool ItemsMatchTotal => AmountChf.HasValue && Items.Count > 0 && Items.All(i => i.AmountChf.HasValue)
-        && Items.Sum(i => i.AmountChf!.Value) + RoundingChf == AmountChf.Value;
+        && Items.Sum(i => i.AmountChf!.Value) + RoundingChf + Fees.Total == AmountChf.Value;
 
     public bool HasMerchant => !string.IsNullOrWhiteSpace(Merchant);
     public bool HasDate => Date.HasValue;

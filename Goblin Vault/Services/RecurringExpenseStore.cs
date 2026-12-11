@@ -40,7 +40,7 @@ internal sealed class RecurringExpenseStore
                 || !Enum.IsDefined(plan.Frequency) || plan.CategoryId == Guid.Empty || string.IsNullOrWhiteSpace(plan.Merchant)
                 || plan.AmountChf <= 0 || decimal.Round(plan.AmountChf, 2) != plan.AmountChf || plan.Items is null)
                 throw new InvalidDataException(L.T("Check the recurring expense details."));
-            ProductSpending.Validate(plan.Items, plan.AmountChf, plan.RoundingChf);
+            ProductSpending.Validate(plan.Items, plan.AmountChf, plan.ReceiptAdjustment - plan.Fees.Total, plan.Fees);
         }
     }
 

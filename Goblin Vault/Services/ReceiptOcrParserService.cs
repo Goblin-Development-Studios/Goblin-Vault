@@ -77,6 +77,8 @@ public sealed class ReceiptOcrParserService : IReceiptOcrParserService
             Confidence = confidence,
             Summary = summary,
             Items = products.Items,
+            Fees = products.Fees,
+            HasFeeLines = products.HasFeeLines,
             SummaryCandidate = products.SummaryCandidate,
             RoundingChf = products.Rounding,
             HasRounding = products.HasRounding,
@@ -97,6 +99,13 @@ public sealed class ReceiptOcrParserService : IReceiptOcrParserService
     private static string FindMerchant(IReadOnlyList<string> lines)
     {
         if (KnownMerchant(lines) is { } known) return known;
+        for (var i = 1; i < Math.Min(lines.Count, 10); i++)
+        {
+            if (!ReceiptLineParser.OrderNumber.IsMatch(lines[i])) continue;
+            var restaurant = NormalizeMerchantLine(lines[i - 1]);
+            if (restaurant.Any(char.IsLetter) && !restaurant.Contains("receipt", StringComparison.OrdinalIgnoreCase))
+                return ProductSpending.CleanName(restaurant);
+        }
         foreach (var line in lines.Take(8))
         {
             var candidate = NormalizeMerchantLine(line);
@@ -137,6 +146,14 @@ public sealed class ReceiptOcrParserService : IReceiptOcrParserService
 
     private static DateOnly? FindDate(IReadOnlyList<string> lines)
     {
+        foreach (var line in lines)
+        {
+            var ordered = Regex.Match(line, @"(?:ordered\s+on|bestellt\s+am|ordinato\s+il|commandé\s+le)\s*[:.]?\s*(\d{1,2}\.?\s+\p{L}+\.?\s+\d{4})\b", RegexOptions.IgnoreCase);
+            if (!ordered.Success) continue;
+            foreach (var language in new[] { "en", "de", "it", "fr" })
+                if (DateOnly.TryParse(ordered.Groups[1].Value, CultureInfo.GetCultureInfo(language), DateTimeStyles.AllowWhiteSpaces, out var date))
+                    return date;
+        }
         foreach (var line in lines)
         {
             var match = DateRegex.Match(line);

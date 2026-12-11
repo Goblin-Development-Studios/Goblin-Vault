@@ -6,6 +6,49 @@ internal static class ReceiptProductChecks
     public static void Run(Action<bool, string> check)
     {
         ReceiptOcrSuggestion Read(string body) => ReceiptOcrParserService.Instance.BuildSuggestion(body, "");
+        const string order = """
+            19:48
+            Your receipt
+            Sample Kitchen
+            Order no. ABC
+            1 Crispy Duck – Fried Duck, Crispy  CHF 28.50
+            Duck – Fried Duck
+            Disposable Chopsticks  + CHF 0.50
+            Sweet and Sour – Crispy Duck
+            Brown Rice White Rice
+            1 Mini Cheesecake Yuzu, Mini  CHF 6.50
+            Cheesecake Yuzu
+            1 Crispy Duck – Fried Duck, Crispy  CHF 28.50
+            Duck – Fried Duck
+            Szechuan – Sichuan Fried Duck
+            Brown Rice White Rice
+            Subtotal  CHF 64.00
+            Service fee  CHF 3.84
+            Delivery Fee  Free
+            Total paid  CHF 67.84
+            To be paid by  Twint
+            Ordered on 10 December 2026
+            """;
+        var delivered = Read(order);
+        check(delivered.Merchant == "Sample Kitchen" && delivered.Date == new DateOnly(2026, 12, 10)
+            && delivered.AmountChf == 67.84m && delivered.Fees == new OrderFees(3.84m, 0) && delivered.RoundingChf == 0
+            && delivered.ItemsMatchTotal && delivered.Warnings.Count == 0 &&
+            delivered.Items.Select(i => (i.ProductName, i.AmountChf)).SequenceEqual(new (string, decimal?)[] {
+                ("Crispy Duck - Fried Duck",28.50m), ("Disposable Chopsticks",.50m),
+                ("Mini Cheesecake Yuzu",6.50m), ("Crispy Duck - Fried Duck",28.50m) }),
+            "delivery receipt keeps paid extras and repeated dishes without billing menu options, subtotal or fees as products");
+        var withDelivery = Read(order.Replace("Free", "CHF 2.50").Replace("67.84", "70.34"));
+        var splitExtra = Read(order.Replace("  + CHF", "\n+ CHF"));
+        check(splitExtra.ItemsMatchTotal && splitExtra.Items[1].ProductName == "Disposable Chopsticks",
+            "a detached positive add-on price still matches the preceding item");
+        check(withDelivery.ItemsMatchTotal && withDelivery.Fees == new OrderFees(3.84m, 2.5m) && withDelivery.Items.Count == 4,
+            "delivery plus service fee reconcile to total paid");
+        var splitFee = Read("Shop\nPizza 12.00\nZwischensumme 12.00\nServicegebühr\nCHF 1.00\nLieferkosten 2,50\nGesamt bezahlt CHF 15.50");
+        check(splitFee.ItemsMatchTotal && splitFee.Items.Count == 1 && splitFee.Fees == new OrderFees(1,2.5m),
+            "German delivery charges can have a detached service fee price");
+        var unclearFee = Read(order.Replace("3.84", "?.84"));
+        check(unclearFee.Warnings.Count > 0 && !unclearFee.ItemsMatchTotal && unclearFee.Items.Count == 4,
+            "an unreadable fee needs review and is never inferred from the remaining balance");
         foreach (var label in new[] { "T O T A L   C H F", "Total amount", "GESAMT", "T0TA1 CHF", "Total inkl. MWST", "Betrag zu zahlen", "Totale da pagare" })
         {
             var receipt = Read($"Shop\nTotal Care shampoo 2.50\nBread 1.25\n{label} 3.75\nCard 3.75");

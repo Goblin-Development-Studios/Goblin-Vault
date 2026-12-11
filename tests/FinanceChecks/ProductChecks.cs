@@ -13,6 +13,23 @@ internal static class ProductChecks
             catch (ArgumentException) { check(true, name); }
         }
         var date = new DateOnly(2026, 10, 15);
+        var fees = new OrderFees(3.84m, 2.50m);
+        ExpenseItem[] food = [new() { ProductName = "Meal", AmountChf = 48, CategoryName = "Meals" },
+            new() { ProductName = "Tea", AmountChf = 16, CategoryName = "Drinks" }];
+        var delivery = new Transaction { Date = date, Merchant = "Kitchen", ReviewStatus = ReviewStatus.Approved,
+            AmountChf = 70.35m, Items = ProductSpending.Validate(food, 70.35m, .01m, fees), RoundingChf = .01m, Fees = fees };
+        var json = JsonSerializer.Serialize(StoredTransactionRecord.FromTransaction(delivery));
+        var savedOrder = JsonSerializer.Deserialize<StoredTransactionRecord>(json)!.ToTransaction([]);
+        check(savedOrder.Fees == fees && savedOrder.RoundingChf == .01m && savedOrder.AmountChf == 70.35m
+            && JsonDocument.Parse(json).RootElement.GetProperty("RoundingChf").GetDecimal() == 6.35m,
+            "new readers recover separate fees and rounding while old vaults can reconcile the receipt");
+        check(ProductSpending.Groups(savedOrder).Select(g => g.Amount).SequenceEqual(new[] {52.76m,17.59m}) &&
+            ProductSpending.Build([savedOrder]) is { TrackedAmount: 64, Products.Count: 2 },
+            "fees count in category budgets exactly once and leave individual product prices unchanged");
+        Reject(() => ProductSpending.Validate(food, 64m, fees: fees), "fees cannot be silently added above the amount paid");
+        Reject(() => ProductSpending.Validate([], 12m, fees: new(-1, 2)), "negative service fees rejected");
+        Reject(() => ProductSpending.Validate([], 12m, fees: new(0, 1.004m)), "fractional cent delivery fees rejected");
+        Reject(() => ProductSpending.Validate([], 2m, fees: fees), "fees cannot exceed a total-only expense");
         Transaction Expense(decimal total, params ExpenseItem[] items) => new()
         {
             Date = date, Merchant = "Volg", Description = "After lunch", AmountChf = total,

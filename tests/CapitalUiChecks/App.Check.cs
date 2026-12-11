@@ -279,11 +279,10 @@ public partial class App : Application
                 await returningShell.OpenSectionAsync("home");
                 await WaitFor(() => returningShell.CurrentPage is OverviewPage { IsLoaded: true });
                 home = (OverviewPage)returningShell.CurrentPage!;
-                var subscriptionToggle = Find<Button>(home, "home-subscriptions");
-                ((IButtonController)subscriptionToggle).SendClicked();
-                Expect(Find<Button>(home, "manage-subscriptions").Parent is VisualElement { IsVisible: false },
-                    "Home can collapse subscriptions independently");
-                ((IButtonController)subscriptionToggle).SendClicked();
+                var subscriptionList = Find<VerticalStackLayout>(home, "home-subscriptions");
+                Expect(subscriptionList is { IsVisible: true, Count: 1 } &&
+                    !home.Content!.GetVisualTreeDescendants().OfType<Button>().Any(b => b.AutomationId is "home-subscriptions" or "load-more-subscriptions"),
+                    "Home shows one subscription directly without an amount toggle or pager");
                 if (Environment.GetEnvironmentVariable("GV_UI_PREVIEWS") == "1")
                 {
                     async Task Snapshot(string name)
@@ -324,6 +323,23 @@ public partial class App : Application
                     store.SaveMoneyIn(new(Guid.NewGuid(), null, today.AddDays(-6), 94, MoneyInKind.Repayment, "Shared dinner"), null);
                     await Task.Delay(350);
                     var homeLeft = Find<Label>(home, "monthly-spendable").Text;
+                    var forecastPeriod = SpendingPeriod.For(store.Profile, today);
+                    if (today.DayNumber - forecastPeriod.Start.DayNumber >= 6 && today < forecastPeriod.End)
+                    {
+                        var forecastMoney = MonthlySpendingMoney.Build(store, workspace.Transactions,
+                            PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements, today, RecurringExpenseStore.Current.Plans);
+                        await Check(home, "home-projected-left", forecastMoney.ProjectedLeft(forecastPeriod, today),
+                            "Home forecasts the remaining amount after future spending");
+                        var homeEye = (IButtonController)Find<Button>(home, "home-amount-visibility");
+                        homeEye.SendClicked();
+                        try
+                        {
+                            var projected = Find<Label>(home, "home-projected-left");
+                            Expect(projected.Text == IncomeVisibility.Mask && projected.TextColor == FinanceUi.Muted,
+                                "hiding the Home balance also hides the forecast amount and its sign");
+                        }
+                        finally { homeEye.SendClicked(); }
+                    }
                     Expect(Find<GraphicsView>(home, "home-chart").HeightRequest < 100, "Home has a compact spending history");
                     var homeScroll = home.Content!.GetVisualTreeDescendants().OfType<ScrollView>()
                         .First(s => s.Orientation == ScrollOrientation.Vertical && s.GetVisualTreeDescendants().Contains(Find<GraphicsView>(home, "home-chart")));
@@ -444,6 +460,38 @@ public partial class App : Application
                     Expect(SemanticProperties.GetDescription(mainRow)?.Contains(L.Money(35)) == true,
                         "main account row announces its own balance");
                 }
+                await returningShell.OpenSectionAsync("subscriptions");
+                await WaitFor(() => returningShell.CurrentPage is SubscriptionsPage { IsLoaded: true });
+                for (var n = 1; n <= 5; n++)
+                    store.SaveItem(null, RecurringItemKind.FixedCost, month, $"Annual {n}", 24m, expectedDay: 15,
+                        billing: new(month.AddMonths(3).Month));
+                var renewal = month.AddMonths(4).AddDays(14);
+                store.SaveItem(null, RecurringItemKind.FixedCost, month, "Renewal with notice", 60m, expectedDay: 15,
+                    billing: new(renewal.Month, renewal.DayNumber - today.DayNumber - 2));
+                var activeCount = store.Profile.Items.Count(i => i.IsSubscription && i.At(today) is { Active: true });
+                await returningShell.OpenSectionAsync("home");
+                await WaitFor(() => returningShell.CurrentPage is OverviewPage { IsLoaded: true });
+                home = (OverviewPage)returningShell.CurrentPage!;
+                var list = Find<VerticalStackLayout>(home, "home-subscriptions");
+                var moreSubscriptions = Find<Button>(home, "load-more-subscriptions");
+                Expect(list.Count == 5 && moreSubscriptions.IsVisible, "Home lists five active plans including off-cycle annual subscriptions");
+                Expect(list.GetVisualTreeDescendants().OfType<Label>().Any(label => label.Text.Contains("Renewal with notice")),
+                    "a cancellation deadline this week remains visible before Load more");
+                var firstPlan = list.Children[0];
+                ((IButtonController)moreSubscriptions).SendClicked();
+                Expect(list.Count == activeCount && list.Children[0] == firstPlan && !moreSubscriptions.IsVisible,
+                    "Load more appends the remaining subscriptions and leaves the first plan in place");
+                var orderTotal = new Entry { Text = L.Input(15.50m) };
+                var orderEditor = new ExpenseItemsEditor(orderTotal, null, true, new Entry { Text = "Kitchen" }, null, () => Task.FromResult<Category?>(null));
+                var order = ReceiptOcrParserService.Instance.BuildSuggestion("Kitchen\nSoup CHF 12.00\nService fee CHF 1.00\nDelivery fee CHF 2.50\nTotal paid CHF 15.50", "");
+                orderEditor.ApplyReceipt(order, "Kitchen", today);
+                Expect(orderEditor.Read(15.50m).Single().AmountChf == 12 && orderEditor.Fees == new OrderFees(1, 2.50m),
+                    "reviewing a delivery shows editable service and delivery fees outside the products");
+                var feeEntry = orderEditor.GetVisualTreeDescendants().OfType<Entry>().Single(e => e.AutomationId == "delivery-fee");
+                feeEntry.Text = "";
+                orderTotal.Text = L.Input(13m);
+                Expect(orderEditor.Read(13m).Single().AmountChf == 12 && orderEditor.Fees == new OrderFees(1, 0),
+                    "clearing a delivery fee preserves the service charge and food price");
             }
             catch (Exception ex) { results.Add("FAIL " + ex); }
             finally {

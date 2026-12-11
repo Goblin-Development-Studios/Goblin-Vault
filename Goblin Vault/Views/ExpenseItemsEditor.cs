@@ -34,6 +34,10 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
     private readonly Label _balance = Text("", 14, Muted);
     private bool _applyingScan;
     private readonly Entry _rounding = Entry("0.00", money: true);
+    private readonly Entry _service = Entry("0.00", money: true);
+    private readonly Entry _delivery = Entry("0.00", money: true);
+    private readonly Button _addFees = Button(L.T("Add service or delivery fees"));
+    private readonly Grid _feeFields;
     private bool _hasRounding;
     private readonly Entry _shop;
     private readonly Func<Task<Category?>> _addCategory;
@@ -55,6 +59,31 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
         scanBaseline = null;
     }
     public bool TotalOnly => _mode.SelectedIndex == 2;
+    public OrderFees Fees => TryFees(out var fees) ? fees :
+        throw new ArgumentException(L.T("Check the service and delivery fees. They must be positive or zero and fit within the total."));
+
+    private bool TryFees(out OrderFees fees)
+    {
+        fees = default;
+        if (!_feeFields.IsVisible) return true;
+        static bool ReadFee(Entry field, out decimal value)
+        {
+            value = 0;
+            return string.IsNullOrWhiteSpace(field.Text) || L.TryMoney(field.Text, out value) && value >= 0;
+        }
+        if (!ReadFee(_service, out var service) || !ReadFee(_delivery, out var delivery)) return false;
+        fees = new(service, delivery);
+        return true;
+    }
+
+    private void ShowFees(OrderFees fees, bool visible)
+    {
+        _feeFields.IsVisible = visible;
+        _addFees.IsVisible = !visible;
+        _service.Text = fees.Service == 0 ? "" : Amount(fees.Service);
+        _delivery.Text = fees.Delivery == 0 ? "" : Amount(fees.Delivery);
+        UpdateBalance();
+    }
     public event Action? ModeChanged;
     public decimal Rounding => !_hasRounding ? 0 : L.TryMoney(_rounding.Text, out var amount) ? amount
         : throw new ArgumentException(L.T("Enter the signed rounding amount."));
@@ -79,8 +108,13 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
         if (_rows.Count == 0) AddRow();
         _mode.SelectedIndex = existing is null ? (scan ? 2 : 0) : _hasRounding && existing.Items.Count > 0 ? 1 : existing.Items.Count switch { 0 => 2, 1 => 0, _ => 1 };
         _mode.SelectedIndexChanged += (_, _) => {
-            if (!_applyingScan && _mode.SelectedIndex == 1 && _rows.Count == 1)
-            { _rows[0].Amount.Text = _total.Text; AddRow(); }
+            if (_applyingScan) return;
+            if (_mode.SelectedIndex == 1 && _rows.Count == 1)
+            {
+                if (L.TryMoney(_total.Text, out var value) && TryFees(out var fees) && (!_hasRounding || L.TryMoney(_rounding.Text, out _)))
+                    _rows[0].Amount.Text = Amount(value - fees.Total - Rounding);
+                AddRow();
+            }
             Render(); ModeChanged?.Invoke();
         };
         _shop.TextChanged += (_, _) => {
@@ -89,10 +123,21 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
             foreach (var row in _rows) SuggestGroup(row);
         };
         _total.TextChanged += (_, _) => UpdateBalance();
-        Add(Field(L.T("Products on this expense"), _mode, L.T("This expense counts in your spending, but stays under Products not recorded until you add its products.") + "\n\n" + L.T("Enter prices after discounts. Products plus rounding should match the receipt total."))); Add(_fields); Render();
+        _service.AutomationId = "service-fee";
+        _delivery.AutomationId = "delivery-fee";
+        _addFees.AutomationId = "add-order-fees";
+        _feeFields = Columns(150, Field(L.T("Service fee"), _service), Field(L.T("Delivery fee"), _delivery));
+        _service.TextChanged += (_, _) => UpdateBalance();
+        _delivery.TextChanged += (_, _) => UpdateBalance();
+        _addFees.Clicked += (_, _) => { ShowFees(default, true); _service.Focus(); };
+        Add(Field(L.T("Products on this expense"), _mode, L.T("This expense counts in your spending, but stays under Products not recorded until you add its products.") + "\n\n" + L.T("Enter prices after discounts. The total includes service and delivery fees and rounding. Fees stay out of product prices.")));
+        Add(_addFees); Add(_feeFields); Add(_fields);
+        ShowFees(existing?.Fees ?? default, existing?.Fees.Total > 0);
+        Render();
     }
 
-    public bool HasProducts => _rows.Any(r => !string.IsNullOrWhiteSpace(r.Name.Text));
+    public bool HasProducts => _rows.Any(r => !string.IsNullOrWhiteSpace(r.Name.Text)) ||
+        !string.IsNullOrWhiteSpace(_service.Text) || !string.IsNullOrWhiteSpace(_delivery.Text);
 
     public void ApplyReceipt(ReceiptOcrSuggestion suggestion, string shop, DateOnly shownDate)
     {
@@ -107,6 +152,7 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
             var patterns = learning.Active;
             _hasRounding = suggestion.HasRounding || suggestion.RoundingChf != 0;
             _rounding.Text = suggestion.Warnings.Contains("Check the printed rounding amount.") ? "" : Amount(suggestion.RoundingChf);
+            ShowFees(suggestion.Fees, suggestion.HasFeeLines || suggestion.Fees.Total > 0);
             foreach (var item in suggestion.Items)
             {
                 var name = memory.Suggest(shop, item.ProductName);
@@ -124,6 +170,7 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
             // Even a single scanned item keeps its detected price. Never silently
             // replace a partial extraction with the full receipt total.
             _mode.SelectedIndex = suggestion.Items.Count == 0 ? 2 : 1;
+            ModeChanged?.Invoke();
             Render();
         }
         finally { _applyingScan = false; }
@@ -141,11 +188,11 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
             var originals = shown.Select(s => new SharedScannerModel.ShownProduct(s.Row.Recognized, s.Name, s.Price,
                 s.Personal, kept.IndexOf(s.Row), summary != null && s.Row.SourceText == summary.SourceText)).ToArray();
             var headerChanged = !string.Equals(initialShop, shop.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                initialDate != date || scan.AmountChf != total || scan.RoundingChf != Rounding;
+                initialDate != date || scan.AmountChf != total || scan.RoundingChf != Rounding || scan.Fees != Fees;
             var fields = new List<string>();
             if (!string.Equals(initialShop, shop.Trim(), StringComparison.OrdinalIgnoreCase)) fields.Add("shop");
             if (initialDate != date) fields.Add("date");
-            if (scan.AmountChf != total) fields.Add("total");
+            if (scan.AmountChf != total || scan.Fees != Fees) fields.Add("total");
             if (scan.RoundingChf != Rounding) fields.Add("rounding");
             if (originals.Length != finalItems.Count || originals.Any(o => o.FinalIndex < 0 || o.FinalIndex >= finalItems.Count)) fields.Add("items");
             if (originals.Any(o => o.FinalIndex >= 0 && o.FinalIndex < finalItems.Count && finalItems[o.FinalIndex].ProductName != o.Displayed)) fields.Add("name");
@@ -153,7 +200,7 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
             if (fields.Count == 0) fields.Add("unchanged");
             fields.Add("saved");
             ScannerLearning.Current.RecordQuality(scanVersion, fields.ToArray());
-            ScannerLearning.Current.Record(SharedScannerModel.Review(originals, finalItems, headerChanged, summary, total, Rounding, DateTimeOffset.UtcNow));
+            ScannerLearning.Current.Record(SharedScannerModel.Review(originals, finalItems, headerChanged, summary, total, Rounding + Fees.Total, DateTimeOffset.UtcNow));
         }
         RememberNames(shop);
     }
@@ -273,7 +320,7 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
         if (_mode.SelectedIndex == 2) return;
         if (_mode.SelectedIndex == 0)
         {
-            _fields.Add(Field(L.T("Product or service"), _rows[0].ProductField, L.T(_hasRounding ? "The product price excludes receipt rounding." : "The full expense amount belongs to this product or service.")));
+            _fields.Add(Field(L.T("Product or service"), _rows[0].ProductField, L.T("The product price excludes fees and rounding.")));
             _fields.Add(Field(L.T("Category"), _rows[0].CategoryField));
             _fields.Add(Field(L.T("Product group"), _rows[0].GroupField));
             return;
@@ -303,7 +350,8 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
     {
         if (_mode.SelectedIndex != 1) return;
         if (_hasRounding && !L.TryMoney(_rounding.Text, out _)) { _balance.Text = L.T("Enter the signed rounding amount."); return; }
-        var sum = Rounding;
+        if (!TryFees(out var fees)) { _balance.Text = L.T("Enter a non-negative amount with at most two decimal places."); return; }
+        var sum = Rounding + fees.Total;
         var missing = 0;
         foreach (var row in _rows)
         {
@@ -318,21 +366,22 @@ internal sealed class ExpenseItemsEditor : VerticalStackLayout
                 : L.T("Enter all product amounts to check the receipt total.");
             return;
         }
-        _balance.Text = sum == total ? L.F($"Products match the total: {L.Money(total)}")
+        _balance.Text = sum == total ? fees.Total > 0 ? L.F($"Products and fees match the total of {L.Money(total)}.") : L.F($"Products match the total: {L.Money(total)}")
             : sum < total ? L.F($"Still to assign to products: {L.Money(total - sum)}")
             : L.F($"Product amounts exceed the total by {L.Money(sum - total)}");
     }
 
     public IReadOnlyList<ExpenseItem> Read(decimal total)
     {
-        if (TotalOnly) return ProductSpending.Validate([], total, Rounding);
+        var fees = Fees;
+        if (TotalOnly) return ProductSpending.Validate([], total, Rounding, fees);
         SuggestCategories();
         var single = _mode.SelectedIndex == 0;
         return ProductSpending.Validate((single ? _rows.Take(1) : _rows).Select(r => new ExpenseItem {
-            ProductName = r.Name.Text ?? "", AmountChf = single ? total - Rounding : ReadMoney(r.Amount, "product amount"),
+            ProductName = r.Name.Text ?? "", AmountChf = single ? total - Rounding - fees.Total : ReadMoney(r.Amount, "product amount"),
             ProductGroup = r.Group.Text?.Trim() ?? (r.GroupEdited ? "" : null),
             CategoryId = (r.Category ?? _fallback)?.Id, CategoryName = (r.Category ?? _fallback)?.Name ?? "Uncategorized",
             CategoryChosen = r.Chosen
-        }), total, Rounding);
+        }), total, Rounding, fees);
     }
 }

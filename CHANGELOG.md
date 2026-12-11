@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.26 · Android beta · 11 December 2026
+
+- **Home forecast** estimates how much spending money you’ll have left at the end of the period. A negative amount shows the projected shortfall.
+- **Subscriptions** appear directly on Home. See the first five active plans, including upcoming cancellation deadlines, and tap **Load more** for the rest.
+- **Delivery receipts** now support separate service and delivery fees. Review or edit them before saving. They count towards the total and keep each product at its printed price. The scanner also reads dark order screenshots more reliably.
+
 ## 0.9.25 · Android beta · 10 December 2026
 
 - **Home and Activity** show how your remaining spending money changes during the period. Browse transactions by period or date range and filter by account, budget, shop or product.

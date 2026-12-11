@@ -22,7 +22,20 @@ public static class DeviceReceiptOcr
         using var completion = new RecognitionCompletion();
         using var request = recognizer.Process(image);
         request.AddOnCompleteListener(completion);
-        try { return string.Join("\n", (await completion.Result.Task).Select(b => b.Text)); }
+        try
+        {
+            var original = string.Join("\n", (await completion.Result.Task).Select(b => b.Text));
+            var parsed = ReceiptOcrParserService.Instance.BuildSuggestion(original, "");
+            if (parsed.ItemsMatchTotal && parsed.Warnings.Count == 0) return original;
+            // A screenshot can have white text on dark grey. Only retry a
+            // failed read and bound the decoded bitmap even for large photos.
+            using var inverted = await Task.Run(() => DarkReceipt(path));
+            if (inverted == null) return original;
+            var alternate = string.Join("\n", (await ReadFrameAsync(inverted, recognizer)).Select(b => b.Text));
+            var retry = ReceiptOcrParserService.Instance.BuildSuggestion(alternate, "");
+            return retry.ItemsMatchTotal && (!parsed.ItemsMatchTotal || retry.Warnings.Count < parsed.Warnings.Count)
+                ? alternate : original;
+        }
         finally { recognizer.Close(); }
 #elif WINDOWS
         var engine = Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages()
@@ -33,11 +46,11 @@ public static class DeviceReceiptOcr
         var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
         var limit = Windows.Media.Ocr.OcrEngine.MaxImageDimension;
         var ratio = Math.Min(1d, (double)limit / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
-        async Task<SoftwareBitmap> Decode(double stretch, BitmapBounds? bounds = null)
+        async Task<SoftwareBitmap> Decode(double stretch, BitmapBounds? bounds = null, double scale = 1)
         {
             var transform = new BitmapTransform {
-                ScaledWidth = Math.Max(1, (uint)Math.Min(limit, decoder.PixelWidth * ratio * stretch)),
-                ScaledHeight = Math.Max(1, (uint)(decoder.PixelHeight * ratio))
+                ScaledWidth = Math.Max(1, (uint)Math.Min(limit, decoder.PixelWidth * ratio * stretch * scale)),
+                ScaledHeight = Math.Max(1, (uint)Math.Min(limit, decoder.PixelHeight * ratio * scale))
             };
             if (bounds.HasValue) transform.Bounds = bounds.Value;
             return await decoder.GetSoftwareBitmapAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
@@ -70,7 +83,7 @@ public static class DeviceReceiptOcr
                 }
             }
             // Thermal printers often skew the name and price columns across a row.
-            foreach (var angle in new[] { result.TextAngle ?? 0, -2, 2, -4, 4, -6, 6 })
+            foreach (var angle in new[] { 0, result.TextAngle ?? 0, -2, 2, -4, 4, -6, 6 }.Distinct())
             {
                 var rows = ReceiptTextLayout.ReadRows(words, angle);
                 merchantHeader ??= ReceiptOcrParserService.KnownMerchant(rows.Split('\n'));
@@ -85,7 +98,7 @@ public static class DeviceReceiptOcr
                 // Keep an identifiable, unpriced line for review when a different
                 // angle simply drops it and leaves part of the printed total unexplained.
                 var incompleteLine = missing == 1 && draft.Items.Count > 1 &&
-                    draft.Items.Sum(i => i.AmountChf ?? 0) + draft.RoundingChf < draft.AmountChf;
+                    draft.Items.Sum(i => i.AmountChf ?? 0) + draft.RoundingChf + draft.Fees.Total < draft.AmountChf;
                 var score = (draft.ItemsMatchTotal ? 1000 : 0) + (draft.AmountChf.HasValue ? 40 : 0)
                     + Math.Min(30, draft.Items.Count - missing) - 3 * missing + (incompleteLine ? 8 : 0)
                     - 2 * draft.Warnings.Count + (draft.Date.HasValue ? 1 : 0);
@@ -93,7 +106,14 @@ public static class DeviceReceiptOcr
             }
         }
         using var original = await Decode(1);
-        await Evaluate(original, findTable: true);
+        if (DarkBackground(original))
+        {
+            var scale = Math.Clamp(Math.Ceiling(1600d / original.PixelWidth), 1, Math.Min(3, (double)limit / Math.Max(original.PixelHeight, original.PixelWidth)));
+            using var scaled = await Decode(1, scale: scale);
+            using var light = Inverted(scaled);
+            await Evaluate(light);
+        }
+        if (bestScore < 1000) await Evaluate(original, findTable: true);
         originalRows = best;
         if (bestScore < 1000)
         {
@@ -122,6 +142,27 @@ public static class DeviceReceiptOcr
     }
 
 #if WINDOWS
+    private static bool DarkBackground(SoftwareBitmap source)
+    {
+        using var gray = SoftwareBitmap.Convert(source, BitmapPixelFormat.Gray8);
+        var pixels = new byte[gray.PixelWidth * gray.PixelHeight];
+        gray.CopyToBuffer(pixels.AsBuffer());
+        var dark = 0;
+        for (int i = 0; i < pixels.Length; i += 97)
+            if (pixels[i] < 85) dark++;
+        return dark * 97 > pixels.Length * .65;
+    }
+
+    private static SoftwareBitmap Inverted(SoftwareBitmap source)
+    {
+        using var gray = SoftwareBitmap.Convert(source, BitmapPixelFormat.Gray8);
+        var pixels = new byte[gray.PixelWidth * gray.PixelHeight];
+        gray.CopyToBuffer(pixels.AsBuffer());
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = (byte)Math.Clamp(300 - pixels[i] * 1.25, 0, 255);
+        return SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Gray8, gray.PixelWidth, gray.PixelHeight);
+    }
+
     // Remove local paper shadows before OCR on faint, narrow thermal print.
     private static SoftwareBitmap EnhancePaper(SoftwareBitmap source)
     {
@@ -180,6 +221,34 @@ public static class DeviceReceiptOcr
 #endif
 
 #if ANDROID
+    private static Android.Graphics.Bitmap? DarkReceipt(string path)
+    {
+        using var options = new Android.Graphics.BitmapFactory.Options { InJustDecodeBounds = true };
+        Android.Graphics.BitmapFactory.DecodeFile(path, options)?.Dispose();
+        options.InJustDecodeBounds = false;
+        options.InSampleSize = 1;
+        while (Math.Max(options.OutWidth, options.OutHeight) / options.InSampleSize > 2400)
+            options.InSampleSize *= 2;
+        using var source = Android.Graphics.BitmapFactory.DecodeFile(path, options);
+        if (source == null) return null;
+        int dark = 0;
+        for (int i = 0; i < 10; i++)
+        for (int j = 0; j < 10; j++)
+        {
+            var pixel = source.GetPixel((2*i + 1) * source.Width / 20, (2*j + 1) * source.Height / 20);
+            if (((pixel >> 8) & 255) < 85) dark++;
+        }
+        if (dark < 65) return null;
+        var bitmap = Android.Graphics.Bitmap.CreateBitmap(source.Width, source.Height, Android.Graphics.Bitmap.Config.Argb8888!);
+        using var canvas = new Android.Graphics.Canvas(bitmap);
+        using var paint = new Android.Graphics.Paint();
+        using var filter = new Android.Graphics.ColorMatrixColorFilter(new float[] {
+            -1.25f,0,0,0,300, 0,-1.25f,0,0,300, 0,0,-1.25f,0,300, 0,0,0,1,0 });
+        paint.SetColorFilter(filter);
+        canvas.DrawBitmap(source, 0f, 0f, paint);
+        return bitmap;
+    }
+
     internal static async Task<ReceiptTextBox[]> ReadFrameAsync(Android.Graphics.Bitmap frame, Xamarin.Google.MLKit.Vision.Text.ITextRecognizer recognizer)
     {
         using var image = Xamarin.Google.MLKit.Vision.Common.InputImage.FromBitmap(frame, 0);

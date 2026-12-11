@@ -198,6 +198,16 @@ internal static class AccountSyncChecks
             handler.Cloud["transactions"]![expenseKey]!["RoundingChf"] = -.02m; handler.Version++;
             check(await sync.RefreshAsync() && JsonNode.Parse(File.ReadAllText(expensePath))![0]!["RoundingChf"]!.GetValue<decimal>() == -.02m,
                 "Firebase accepts separately stored receipt rounding and preserves the original item price");
+            var order = handler.Cloud["transactions"]![expenseKey]!;
+            order["Fees"] = new JsonObject { ["Service"] = .25m, ["Delivery"] = .75m };
+            order["Items"]![0]!["AmountChf"] = 4.02m;
+            order["RoundingChf"] = .98m;
+            handler.Version++;
+            check(await sync.RefreshAsync() && !sync.HasConflict, "service and delivery fees download with the receipt");
+            var syncedOrder = System.Text.Json.JsonSerializer.Deserialize<StoredTransactionRecord[]>(File.ReadAllText(expensePath))!.Single().ToTransaction([]);
+            check(syncedOrder.Fees is { Service: .25m, Delivery: .75m } && syncedOrder.RoundingChf == -.02m &&
+                syncedOrder.Items.Single().AmountChf == 4.02m && syncedOrder.AmountChf == 5m,
+                "sync preserves separate fees, printed prices and signed rounding without changing the account debit");
             var depositDate = new DateOnly(2026, 10, 23);
             PersonalFinances.Instance.SetIncomeReceipt(incomeId, month, null, 800m, depositDate);
             check(await sync.RefreshAsync() && handler.Cloud["financeProfile"]!["IncomeReceipts"]![0]!["Amount"]!.GetValue<decimal>() == 800m,

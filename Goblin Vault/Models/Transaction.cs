@@ -9,6 +9,7 @@ public sealed class Transaction
     public IReadOnlyList<ExpenseItem> Items { get; init; } = Array.Empty<ExpenseItem>();
     public string Merchant { get; init; } = string.Empty;
     public decimal RoundingChf { get; init; }
+    public OrderFees Fees { get; init; }
     public decimal AmountChf { get; init; }
     public Category? Category { get; init; }
     public Guid? AccountId { get; init; }

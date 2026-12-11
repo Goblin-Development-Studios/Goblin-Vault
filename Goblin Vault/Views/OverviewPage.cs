@@ -32,7 +32,6 @@ public sealed partial class OverviewPage : FinancePage
         var (money, history) = MonthlySpendingMoney.WithHistory(profile.Profile, workspace.Transactions, paymentService.Book, SavingsGoalService.Instance.Movements, today,
             RecurringExpenseStore.Current.Plans);
         var rows = workspace.Transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved && period.Includes(t, today)).ToArray();
-        var dailySpend = money.Everyday;
         var body = Body();
         var monthHeading = Text(period.AwaitingFirstSalary ? L.T("Salary period")
             : L.Month(period.Calendar ? today : period.ReportMonth), 23, bold: true);
@@ -132,8 +131,12 @@ public sealed partial class OverviewPage : FinancePage
         if (purchases.Length == 0) categoryCard.Add(Text(L.T("No expenses in this period."), 14, Muted));
         body.Add(Columns(360, deposits, Card(categoryCard)));
         body.Add(FixedCostsCard(profile, paymentService.Book, period, today));
-        if (profile.Profile.Items.Any(i => i.IsSubscription))
-            body.Add(FixedCostsCard(profile, paymentService.Book, period, today, subscriptions: true));
+        var activeSubscriptions = new Dictionary<Guid, RecurringRevision>();
+        foreach (var plan in profile.Profile.Items)
+            if (plan.IsSubscription && plan.At(today) is { Active: true } revision)
+                activeSubscriptions.Add(plan.Id, revision);
+        if (activeSubscriptions.Count > 0)
+            body.Add(FixedCostsCard(profile, paymentService.Book, period, today, activeSubscriptions));
         if (profile.Error.Length > 0) body.Add(Text(profile.Error, 14, Colors.DarkRed));
         if (!string.IsNullOrEmpty(paymentService.Error)) body.Add(Text(paymentService.Error, 14, Colors.DarkRed));
         var upcoming = paymentService.Book.Plans.Where(p => !p.IsFinished && p.RepeatMonths != 1).OrderBy(p => p.NextDueDate).ToArray();
@@ -153,11 +156,21 @@ public sealed partial class OverviewPage : FinancePage
             body.Add(Card(prepare));
         }
         var elapsed = today.DayNumber - period.Start.DayNumber + 1;
-        var days = period.End.DayNumber - period.Start.DayNumber + 1;
-        if (!period.AwaitingFirstSalary && elapsed >= 7 && today < period.End && rows.Count(t => !t.IsPlannedPayment) >= 3)
-            body.Add(Card(Text(L.T("Everyday spending forecast"), 20, bold: true),
-                Text(L.F($"{Money(dailySpend)} spent so far"), 16),
-                Text(L.F($"At your current average of {Money(dailySpend / elapsed)} per day, your estimated total by {L.Date(period.End)} is {Money(dailySpend * days / elapsed)}."), 15, Muted)));
+        if (!period.AwaitingFirstSalary && elapsed >= 7 && today < period.End && money.Everyday > 0 &&
+            rows.Count(t => !t.IsPlannedPayment && FundBalances.UsesPeriodMoney(profile.Profile, t.AccountId)) >= 3)
+        {
+            var projected = money.ProjectedLeft(period, today);
+            var average = Money(money.Everyday / elapsed);
+            var projection = IncomeVisibility.Protect(Text(Money(projected), 28, bold: true));
+            projection.AutomationId = "home-projected-left";
+            projection.SetBinding(Label.TextColorProperty, IncomeVisibility.Choose(projected < 0 ? Colors.DarkRed : Green, Muted));
+            var summary = projected < 0
+                ? L.F($"At {average} a day, you’d end the period short.")
+                : L.F($"At {average} a day, you’d have this much left.");
+            var explanation = L.T("We start with the spending money left on Home and subtract your average daily spending for each remaining day. The average includes one-off purchases. A negative amount shows how much you’d be short.");
+            body.Add(Card(Info(Text(L.F($"Forecast for {L.Date(period.End)}"), 20, bold: true), explanation),
+                projection, IncomeVisibility.Protect(Text(summary, 15, Muted), L.F($"Daily average · {average}"))));
+        }
         var pending = workspace.Transactions.Count(t => t.CanApprove);
         if (pending > 0) body.Add(Card(Info(Text(L.F($"{pending} earlier expense(s) need review"), 17, bold: true), L.T("Save these drafts under Activity → Expenses to include them in totals.")),
             Button(L.T("Open expenses"), () => ((AppShell)Shell.Current).OpenSectionAsync("expenses"))));
