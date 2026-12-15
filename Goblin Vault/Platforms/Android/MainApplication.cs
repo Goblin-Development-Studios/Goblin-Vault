@@ -11,6 +11,11 @@ namespace Goblin_Vault
         {
         }
 
-        protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+        protected override MauiApp CreateMauiApp()
+        {
+            var app = MauiProgram.CreateMauiApp();
+            VaultMessaging.Initialize(this);
+            return app;
+        }
     }
 }

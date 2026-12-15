@@ -8,6 +8,13 @@ internal static class AppIcons
     public const string FontFamily = "Lucide";
     public const string Home = "\ue0f5";
     public const string Settings = "\ue154";
+    public const string Bell = "\ue059";
+    public const string Search = "\ue151";
+    public const string Invitation = "\ue46c";
+    public const string Group = "\ue1a4";
+    public const string Announcement = "\ue235";
+    public const string Activity = "\ue038";
+    public const string Inbox = "\ue0f7";
     public const string Account = "\ue468";
     public const string Info = "\ue0f9";
     public const string Refresh = "\ue145";

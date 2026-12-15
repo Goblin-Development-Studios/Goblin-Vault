@@ -6,11 +6,6 @@ namespace Goblin_Vault.Views;
 
 internal static class MoneyReceivedView
 {
-    internal static string Label(MoneyInKind kind) => L.T(kind switch {
-        MoneyInKind.Repayment => "Repayment", MoneyInKind.Gift => "Gift", _ => "Other"
-    });
-
-
     public static async Task Edit(ContentPage owner, Action refresh, IncomingPayment? existing = null, Transaction? expense = null, OwedShare? share = null)
     {
         var user = AccountData.UserId;
@@ -24,9 +19,18 @@ internal static class MoneyReceivedView
         var accounts = new Guid?[] { null }.Concat(profile.FundAccounts.Select(a => (Guid?)a.Id)).ToArray();
         var account = new Picker { ItemsSource = new[] { profile.MainAccount?.Name ?? L.T("Everyday spending") }
             .Concat(profile.FundAccounts.Select(a => a.Name)).ToArray(), SelectedIndex = Array.IndexOf(accounts, existing != null ? existing.AccountId : (expense ?? shareExpense)?.AccountId) };
-        var kinds = Enum.GetValues<MoneyInKind>();
-        var kind = new Picker { ItemsSource = kinds.Select(Label).ToArray(), SelectedIndex = Array.IndexOf(kinds, existing?.Kind ?? MoneyInKind.Repayment) };
+        AccountPresentation.ColorPicker(account,accounts,profile);
+        var reasons = new[] { (Kind: MoneyInKind.Repayment, Earnings: false), (Kind: MoneyInKind.Other, Earnings: true),
+            (Kind: MoneyInKind.Gift, Earnings: false), (Kind: MoneyInKind.Other, Earnings: false) };
+        var defaultEarnings = expense == null && share == null &&
+            profile.CycleOn(DateOnly.FromDateTime(DateTime.Today)).Pattern is IncomePattern.WeeklyOrFortnightly or IncomePattern.Irregular or IncomePattern.Mixed;
+        var selected = existing != null ? (existing.Kind, existing.IsEarnings)
+            : defaultEarnings ? (MoneyInKind.Other, true) : (MoneyInKind.Repayment, false);
+        var kind = new Picker { ItemsSource = reasons.Select(r => L.T(r.Earnings ? "Earnings" : r.Kind.ToString())).ToArray(),
+            SelectedIndex = Array.IndexOf(reasons, selected), AutomationId = "money-received-reason" };
+        bool Repaying() => kind.SelectedIndex >= 0 && reasons[kind.SelectedIndex].Kind == MoneyInKind.Repayment;
         var amount = Entry("0.00", existing != null ? Amount(existing.Amount) : share != null ? Amount(share.Remaining(profile)) : "", true);
+        amount.AutomationId = "money-received-amount";
         var date = new DatePicker { Date = existing?.Date.ToDateTime(TimeOnly.MinValue) ?? DateTime.Today,
             Format = L.Current.DateFormat, MaximumDate = DateTime.Today };
         var note = Entry(L.T("Note (optional)"), existing?.Note); note.MaxLength = 300;
@@ -56,12 +60,12 @@ internal static class MoneyReceivedView
             category.ItemsSource = new[] { L.T("Across purchase categories") }.Concat(groups.Select(g => L.T(g.CategoryName))).ToArray();
             category.SelectedIndex = Math.Max(0, Array.IndexOf(categoryIds, categoryPref));
             changingCategory = false;
-            categoryField.IsVisible = kind.SelectedIndex == Array.IndexOf(kinds, MoneyInKind.Repayment) && groups.Length > 1;
+            categoryField.IsVisible = Repaying() && groups.Length > 1;
         }
         category.SelectedIndexChanged += (_, _) => { if (!changingCategory && category.SelectedIndex >= 0) categoryPref = categoryIds[category.SelectedIndex]; };
         void ShowLinks()
         {
-            var repaying = kind.SelectedIndex == Array.IndexOf(kinds, MoneyInKind.Repayment);
+            var repaying = Repaying();
             whoField.IsVisible = repaying && shares.Length > 0;
             if (purchase != null) purchase.IsVisible = repaying && SelectedShare() == null;
             if (source != null) source.IsVisible = repaying;
@@ -69,13 +73,14 @@ internal static class MoneyReceivedView
         }
         who.SelectedIndexChanged += (_, _) => ShowLinks();
         kind.SelectedIndexChanged += (_, _) => ShowLinks();
+        form.Form.Add(Field(L.T("Reason"), kind, L.T("Use Earnings for a job or a separate bonus. It counts once on the date received and leaves your spending period open.")));
+        form.Form.Add(Field(L.F($"Amount received ({L.Currency})"), amount));
+        form.Form.Add(Field(L.T("To account"), account));
         form.Form.Add(whoField);
         if (purchase != null) form.Form.Add(purchase);
         if (source != null) form.Form.Add(source);
         form.Form.Add(categoryField);
         ShowLinks();
-        form.Form.Add(Field(L.F($"Amount received ({L.Currency})"), amount));
-        form.Form.Add(Field(L.T("To account"), account)); form.Form.Add(Field(L.T("Reason"), kind));
         form.Form.Add(Field(L.T("Date received"), date)); form.Form.Add(Field(L.T("Note (optional)"), note));
         void CheckOwner()
         {
@@ -84,20 +89,22 @@ internal static class MoneyReceivedView
         }
         async Task Close() { await form.Navigation.PopModalAsync(); refresh(); }
         var id = existing?.Id ?? Guid.NewGuid();
-        form.Finish(async () => {
+        var save = form.Finish(async () => {
             CheckOwner();
-            var reason = kinds[kind.SelectedIndex];
             var received = ReadMoney(amount, "deposit", false);
-            if (account.SelectedIndex < 0 || date.Date is not DateTime bankDate)
+            if (kind.SelectedIndex < 0 || account.SelectedIndex < 0 || date.Date is not DateTime bankDate)
                 throw new ArgumentException(L.T("Check the receiving account, date and amount."));
+            var (reason, earnings) = reasons[kind.SelectedIndex];
             var isRepayment = reason == MoneyInKind.Repayment;
             store.SaveMoneyIn(new(id, accounts[account.SelectedIndex], DateOnly.FromDateTime(bankDate), received, reason,
                 note.Text?.Trim() ?? "", isRepayment ? PurchaseId() : null) {
+                    IsEarnings = earnings,
                     ShareId = isRepayment ? SelectedShare()?.Id : null,
                     RepaymentCategoryId = categoryField.IsVisible && category.SelectedIndex >= 0 ? categoryIds[category.SelectedIndex] : null
                 }, existing);
             await Close();
         });
+        save.AutomationId = "save-money-received";
         if (existing != null) form.Form.Add(Button(L.T("Delete"), async () => {
             if (!await form.DisplayAlertAsync(L.T("Money received"), L.T("Remove this incoming payment from your balances?"), L.T("Delete"), L.T("Cancel"))) return;
             CheckOwner(); store.DeleteMoneyIn(existing); await Close();

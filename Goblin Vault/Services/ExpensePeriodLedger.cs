@@ -3,10 +3,11 @@ using Goblin_Vault.Models;
 namespace Goblin_Vault.Services;
 
 // A reporting key only. Transaction dates and bank postings always retain their original dates.
-public sealed class ExpensePeriodLedger(FinanceProfile profile)
+public sealed class ExpensePeriodLedger(FinanceProfile profile, DateOnly? asOf = null)
 {
     private readonly Dictionary<DateOnly, DateOnly> _monthsByDate = [];
-
+    private readonly DateOnly _today = asOf ?? DateOnly.FromDateTime(DateTime.Today);
+    private SpendingPeriod? _current;
 
     public DateOnly MonthForDate(DateOnly date)
     {
@@ -21,19 +22,18 @@ public sealed class ExpensePeriodLedger(FinanceProfile profile)
     {
         var settings = profile.CycleOn(month);
         if (settings.SalaryId is not Guid salary) return SpendingPeriod.FundedMonth(month, settings.StartDay);
-        var firstSalary = profile.IncomeReceipts.Where(r => r.ItemId == salary).MinBy(r => r.ReceivedOn);
-        if (firstSalary == null || month < firstSalary.Month) return month;
-        var day = profile.Items.First(i => i.Id == salary).At(month)?.ExpectedDay ?? firstSalary.ReceivedOn.Day;
-        return SpendingPeriod.FundedMonth(month, day);
+        if (!profile.IncomeReceipts.Any(r => r.ItemId == salary && r.Month <= month)) return month;
+        return SpendingPeriod.UsualPayday(profile, salary, month) is int day ? SpendingPeriod.FundedMonth(month, day) : month;
     }
 
     public DateOnly MonthForDueDate(DateOnly date)
     {
-        var firstSalary = profile.IncomeReceipts.Where(r => r.ItemId == profile.CycleOn(date).SalaryId).MinBy(r => r.ReceivedOn);
-        if (firstSalary == null || date <= DateOnly.FromDateTime(DateTime.Today)) return MonthForDate(date);
+        if (date <= _today || profile.CycleOn(date).SalaryId is not Guid salary) return MonthForDate(date);
+        // An early confirmed deposit already owns the days before the usual payday.
+        _current ??= SpendingPeriod.For(profile, _today);
+        if (date <= _current.End) return _current.ReportMonth;
         var month = SpendingPeriod.MonthOf(date);
-        var salary = profile.Items.First(i => i.Id == firstSalary.ItemId);
-        var day = salary.At(month)?.ExpectedDay ?? firstSalary.ReceivedOn.Day;
+        if (SpendingPeriod.UsualPayday(profile, salary, month) is not int day) return MonthForDate(date);
         return PeriodForSchedule(date < PaydayPlanning.OnDay(month, day) ? month.AddMonths(-1) : month);
     }
 
@@ -47,7 +47,7 @@ public sealed class ExpensePeriodLedger(FinanceProfile profile)
             var funded = SpendingPeriod.SalaryMonth(profile, receipts[i]);
             if (funded < first || funded > last) continue;
             if (receipts[i].ReceivedOn < start) start = receipts[i].ReceivedOn;
-            var until = i + 1 < receipts.Length ? receipts[i + 1].ReceivedOn.AddDays(-1) : DateOnly.FromDateTime(DateTime.Today);
+            var until = i + 1 < receipts.Length ? receipts[i + 1].ReceivedOn.AddDays(-1) : _today;
             if (until > end) end = until;
         }
         return (start, end);

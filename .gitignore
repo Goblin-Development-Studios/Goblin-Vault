@@ -369,6 +369,9 @@ FodyWeavers.xsd
 /docs/phase-*/
 /Goblin Vault/firebase-client.json
 /Goblin Vault/firebase-android.local.json
+/firebase/functions/.env*
+/firebase/functions/.secret.local
+/firebase/functions/node_modules/
 *.keystore
 *.jks
 *.apk

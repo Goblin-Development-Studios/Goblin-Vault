@@ -34,12 +34,13 @@ internal sealed class InvestmentViews
         var positions = profile.Holdings.Where(h => h.AccountId == fund.Id).ToArray();
         var (cash, invested) = FundBalances.Breakdown(profile, fund, DateOnly.FromDateTime(DateTime.Today),
             FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements);
+        cash += Community.Current.Owned(fund.Id)?.Adjustment ?? 0;
         var caption = Text(L.T("Account value"), 15, Brass, true);
         var refresh = RefreshButton("portfolio-refresh", () => RefreshPortfolio(fund.Id, render), true);
         refresh.IsEnabled = !refreshing && positions.Any(IsLinked);
         var total = Text(L.Money(cash + invested), 36, Colors.White, true);
         total.AutomationId = "capital-current-balance";
-        var balance = Stack(Heading(caption, refresh), total, new BoxView { HeightRequest = 1, Color = Brass.WithAlpha(.32f) },
+        var balance = Stack(Heading(AccountPresentation.WithGroup(caption,Colors.White,AccountPresentation.Shared(fund.Id)), refresh), total, new BoxView { HeightRequest = 1, Color = Brass.WithAlpha(.32f) },
             Columns(125, Stack(Text(L.T("Cash balance"), 13, Brass), Text(L.Money(cash), 18, Colors.White, true)),
                          Stack(Text(L.T("Investments"), 13, Brass), Text(L.Money(invested), 18, Colors.White, true))));
         var status = positions.Length > 0 && !positions.Any(IsLinked) ? L.T("These holdings use manual prices.") : refreshStatus;
@@ -47,7 +48,7 @@ internal sealed class InvestmentViews
         var openStatement = new TapGestureRecognizer();
         openStatement.Tapped += async (_, _) => await AccountStatementView.Open(owner, fund.Id);
         total.GestureRecognizers.Add(openStatement);
-        body.Add(BalanceCard(balance));
+        body.Add(AccountPresentation.Balance(AccountPresentation.Look(profile,fund.Id),balance));
         body.Add(Button(L.T("Cash activity"), () => AccountStatementView.Open(owner, fund.Id)));
         GettingStartedPage.OfferTopic(body, "guide-investment-account");
         var add = Button(L.T("Add holding"), () => Edit(owner, fund.Id, null, render)); add.AutomationId = "add-holding";

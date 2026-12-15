@@ -36,9 +36,25 @@ internal static class AccountSyncChecks
             sync.DataChanged += (_, _) => repaints++;
             check(await sync.RefreshAsync() && repaints == 0 && File.GetLastWriteTimeUtc(baselineFile) == previousWrite,
                 "unchanged Firebase refresh leaves the baseline on disk and visible screens untouched");
+            var previousRevision = sync.ContentRevision;
+            check(await sync.PollAsync() && sync.PollInterval.TotalSeconds == 90 &&
+                await sync.PollAsync() && sync.PollInterval.TotalSeconds == 120 &&
+                await sync.PollAsync() && sync.PollInterval.TotalSeconds == 120 && sync.ContentRevision == previousRevision,
+                "idle polling backs off to two minutes without invalidating shared statements");
             PersonalFinances.Instance.SaveName("First device");
+            check(sync.PollInterval.TotalSeconds == 45 && sync.ContentRevision != previousRevision,
+                "a local edit immediately resets the idle delay and invalidates the old statement");
             check(await sync.RefreshAsync() && handler.Cloud["financeProfile"]!["DisplayName"]!.ToString() == "First device", "automatic sync uploads account profile on save");
             check(!sync.HasPendingChanges && handler.ConditionalWrites > 0, "synced state uses conditional writes and has no pending edits");
+            var roomStyleId = Guid.NewGuid();
+            PersonalFinances.Instance.SaveSharedAccountStyle(roomStyleId, new("Indigo","Travel"));
+            check(await sync.RefreshAsync() && !sync.HasPendingChanges &&
+                handler.Cloud["financeProfile"]!["SharedAccountStyles"]!.ToJsonString().Contains("Indigo") &&
+                !handler.Wire!.ToJsonString().Contains("Indigo"),
+                "a joined account's color syncs inside the user's encrypted private vault");
+            PersonalFinances.Instance.SaveSharedAccountStyle(roomStyleId, new("Coral","Home"));
+            check(await sync.RefreshAsync() && PersonalFinances.Instance.Profile.SharedAccountStyles!.Single().Appearance.Color == "Coral",
+                "changing the guest's color replaces one style without creating another account");
             var purchase = new Goblin_Vault.Models.RecurringExpense { Id = Guid.NewGuid(), First = new(2026, 12, 5), OriginalDate = new(2026, 12, 5),
                 Frequency = Goblin_Vault.Models.ExpenseFrequency.Monthly, Merchant = "Recurring shop", AmountChf = 5, CategoryId = Guid.NewGuid() };
             RecurringExpenseStore.Current.Change(null, purchase);

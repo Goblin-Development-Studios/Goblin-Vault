@@ -25,6 +25,7 @@ public sealed partial class ActivityPage
         accounts.AddRange(profile.FundAccounts.OrderBy(a => a.Name).Select(a => ((Guid?)a.Id, a.Name)));
         var account = new Picker { AutomationId = "activity-account", ItemsSource = accounts.Select(a => a.Name).ToArray(),
             SelectedIndex = Math.Max(0, accounts.FindIndex(a => a.Id == _filter.Account)), TextColor = Ink };
+        AccountPresentation.ColorPicker(account,accounts.Select(a => a.Id).ToArray(),profile,hasAll:true);
         var allTime = Button(L.T("All time"));
         allTime.AutomationId = "activity-all-time";
         var period = Button(L.T("Current spending period"));

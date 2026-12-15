@@ -44,6 +44,12 @@ public sealed class FinanceProfileStore
             preferences?.OptionalBudgetChf ?? 0);
     }
 
+    public void SaveSharedAccountStyle(Guid room, AccountAppearance appearance)
+    {
+        var styles = Profile.SharedAccountStyles ?? [];
+        Write(Profile with { SharedAccountStyles = Upsert(styles, new SharedAccountStyle(room, appearance), s => s.Id == room) });
+    }
+
     public void MarkGuideSeen()
     {
         if (!Profile.SeenGettingStarted) Write(Profile with { SeenGettingStarted = true });
@@ -422,7 +428,8 @@ public sealed class FinanceProfileStore
         var revisions = item.Revisions.Where(r => r.FromMonth != from).ToList();
         var items = Profile.Items.Where(i => i.Id != id).ToList();
         if (revisions.Count > 0) items.Add(item with { Revisions = revisions });
-        var cycle = revisions.Count == 0 && Profile.SpendingCycle.SalaryId == id ? new SpendingCycleSettings() : Profile.SpendingCycle;
+        var cycle = revisions.Count == 0 && Profile.SpendingCycle.SalaryId == id
+            ? Profile.SpendingCycle with { SalaryId = null, StartDay = 1 } : Profile.SpendingCycle;
         Write(Profile with { Items = items, SpendingCycle = cycle });
     }
 
@@ -468,15 +475,18 @@ public sealed class FinanceProfileStore
     public static void Validate(FinanceProfile profile)
     {
         L.Validate(profile.Region);
+        static bool ValidCycle(SpendingCycleSettings? cycle) => cycle is { StartDay: >= 1 and <= 31 }
+            && (cycle.Pattern is not IncomePattern pattern || Enum.IsDefined(pattern))
+            && !(cycle.SalaryId.HasValue && cycle.IncludeMainBalance);
         if (profile.PastCycles == null || profile.PastCycles.DistinctBy(c => c.Until).Count() != profile.PastCycles.Count ||
-            profile.PastCycles.Any(c => c.Until == default || c.Settings is not { StartDay: >= 1 and <= 31 }))
+            profile.PastCycles.Any(c => c.Until == default || !ValidCycle(c.Settings)))
             throw new ArgumentException(L.T("Check the spending period dates."));
         if (profile.HoldingSales == null || profile.HoldingSales.Select(s => s.Id).Distinct().Count() != profile.HoldingSales.Count ||
             profile.HoldingSales.Any(s => s.Units <= 0 || s.Gross <= 0 || s.Fees < 0 || s.Fees > s.Gross || s.ReleasedCost < 0 ||
                 !profile.FundAccounts.Any(a => a.Id == s.AccountId && a.Investment)))
             throw new ArgumentException(L.T("Check the units, proceeds, fees and sale date."));
-        if (profile.SpendingCycle is not { StartDay: >= 1 and <= 31 })
-            throw new ArgumentException(L.T("Choose a start day from 1 to 31."));
+        if (!ValidCycle(profile.SpendingCycle))
+            throw new ArgumentException(L.T("Check the spending period dates."));
         if (profile.Shops is null || profile.Shops.Any(s => string.IsNullOrWhiteSpace(s.Name) || s.Id != ShopNames.Record(s.Name).Id)
             || profile.Shops.DistinctBy(s => s.Id).Count() != profile.Shops.Count)
             throw new ArgumentException(L.T("Check the saved shop names."));
@@ -526,7 +536,8 @@ public sealed class FinanceProfileStore
             throw new ArgumentException(L.T("Enter a person, a reason and a positive share amount."));
         if (profile.IncomingPayments is null || profile.IncomingPayments.DistinctBy(p => p.Id).Count() != profile.IncomingPayments.Count ||
             profile.IncomingPayments.Any(p => p.Id == Guid.Empty || p.Date == default || !Money(p.Amount) || p.Amount <= 0 ||
-                !Enum.IsDefined(p.Kind) || p.Note is null || p.Note.Length > 300 || p.ExpenseId.HasValue && p.Kind != MoneyInKind.Repayment ||
+                !Enum.IsDefined(p.Kind) || p.IsEarnings && p.Kind != MoneyInKind.Other ||
+                p.Note is null || p.Note.Length > 300 || p.ExpenseId.HasValue && p.Kind != MoneyInKind.Repayment ||
                 p.AccountId.HasValue && !profile.FundAccounts.Any(a => a.Id == p.AccountId)))
             throw new ArgumentException(L.T("Check the receiving account, date and amount."));
         if (profile.HoldingMarks is null || profile.HoldingMarks.DistinctBy(x => x.Id).Count() != profile.HoldingMarks.Count

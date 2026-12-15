@@ -200,37 +200,42 @@ public sealed partial class ActivityPage : FinancePage
         return bar;
     }
 
+    private Guid? DisplayAccount(MoneyMovement entry) => _filter.Account is Guid selected
+        ? (selected == Guid.Empty ? null : selected) : entry.Legs.FirstOrDefault().Account;
+
     private View TransactionRow(ActivityMatch match, FinanceProfile profile)
     {
         var row = match.Row;
         var e = row.Entry;
-        var account = e.Legs.FirstOrDefault().Account;
-        var fund = profile.FundAccounts.FirstOrDefault(f => f.Id == account);
-        var look = fund?.Appearance ?? (account == null ? profile.MainAccount?.Appearance : null)
-            ?? AccountPresentation.Default(account == null, fund?.Investment == true);
+        var account = DisplayAccount(e);
+        var look = AccountPresentation.Look(profile,account);
+        var tint = AccountPresentation.Tint(look);
         var icon = new Border {
             StrokeThickness = 0, WidthRequest = 36, HeightRequest = 36, VerticalOptions = LayoutOptions.Center,
-            BackgroundColor = AccountPresentation.Tint(look).WithAlpha(.1f),
+            BackgroundColor = tint.WithAlpha(.1f),
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
             Content = new Image { Source = AccountPresentation.Icon(look), Margin = 7 }
         };
         var kind = KindLabel(e.Kind);
-        var name = string.IsNullOrWhiteSpace(e.Name) ? kind : e.Name;
-        var title = Text(name, 15, bold: true);
+        var name = e.Kind == MovementKind.Transfer || string.IsNullOrWhiteSpace(e.Name) ? kind : e.Name;
+        var title = Text(name, 15, tint, true);
         var description = e.Kind == MovementKind.Transfer ? kind : kind + " · " + row.Accounts;
         var labels = row.Tags.Select(t => t.Budget ?? t.Category).Distinct().ToArray();
-        var sub = Text(description, 12, Muted);
-        var item = Stack(title, sub);
+        var sub = e.Legs.Length > 1
+            ? AccountPresentation.Names(profile,e.Legs.Select(l => l.Account),e.Kind == MovementKind.Bill ? " + " : " → ",12)
+            : Text(description, 12, Muted);
+        var item = Stack(title,AccountPresentation.WithGroup(sub,tint,e.Legs.Any(l => AccountPresentation.Shared(l.Account))));
         item.Spacing = 2;
-        if (labels.Length > 0) item.Add(Text(string.Join(" · ", labels), 12, AccountPresentation.Tint(look)));
+        if (labels.Length > 0) item.Add(Text(string.Join(" · ", labels), 12, tint));
         else if (e.Invoice != null) item.Add(Text(e.Note, 12, Muted));
         var value = match.Change == 0 ? "↔ " + L.Money(e.Amount) : ActivityChart.Signed(match.Change);
         var amount = Text(value, 15, match.Change > 0 ? Green : match.Change == 0 ? Muted : Ink, true);
         amount.VerticalOptions = LayoutOptions.Center;
-        if (e.Kind == MovementKind.Salary) IncomeVisibility.Protect(amount);
+        if (e.Kind == MovementKind.Salary || e.Receipt?.IsEarnings == true) IncomeVisibility.Protect(amount);
         var grid = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
         grid.Add(icon); grid.Add(item, 1); grid.Add(amount, 2);
         var card = Card(grid);
+        card.Stroke = tint.WithAlpha(.32f);
         card.Padding = new Thickness(12, 10);
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) => await Details(match);
@@ -244,21 +249,24 @@ public sealed partial class ActivityPage : FinancePage
         var row = match.Row;
         var e = row.Entry;
         var form = new FinanceFormPage(L.T("Transaction details"));
+        var profile = PersonalFinances.Instance.Profile;
+        var tint = AccountPresentation.Tint(AccountPresentation.Look(profile,DisplayAccount(e)));
         var date = e.MonthOnly ? L.Month(e.Date) : L.Date(e.Date);
-        form.Form.Add(Text(e.Name, 21, bold: true));
+        form.Form.Add(Text(e.Name, 21, tint, true));
         form.Form.Add(Text($"{date} · {KindLabel(e.Kind)}", 15, Muted));
         var amount = Text(L.Money(e.Amount), 26, Green, true);
-        form.Form.Add(e.Kind == MovementKind.Salary ? IncomeVisibility.Protect(amount) : amount);
+        form.Form.Add(e.Kind == MovementKind.Salary || e.Receipt?.IsEarnings == true ? IncomeVisibility.Protect(amount) : amount);
         if (e.Legs.Length > 1)
         {
-            var profile = PersonalFinances.Instance.Profile;
             foreach (var leg in e.Legs)
             {
-                var account = profile.FundAccounts.FirstOrDefault(f => f.Id == leg.Account)?.Name ?? profile.MainAccount?.Name;
-                form.Form.Add(Text($"{account} · {ActivityChart.Signed(leg.Amount)}"));
+                var account = AccountPresentation.Name(profile,leg.Account);
+                var color = AccountPresentation.Tint(AccountPresentation.Look(profile,leg.Account));
+                form.Form.Add(AccountPresentation.WithGroup(Text($"{account} · {ActivityChart.Signed(leg.Amount)}",15,color),
+                    color,AccountPresentation.Shared(leg.Account)));
             }
         }
-        else form.Form.Add(Text(row.Accounts));
+        else form.Form.Add(AccountPresentation.WithGroup(Text(row.Accounts,15,tint),tint,AccountPresentation.Shared(e.Legs.FirstOrDefault().Account)));
         if (e.Note.Length != 0 && e.Note != e.Name) form.Form.Add(Text(e.Note, 14, Muted));
         if (e.Purchase is { IsPlannedPayment: false } t)
         {

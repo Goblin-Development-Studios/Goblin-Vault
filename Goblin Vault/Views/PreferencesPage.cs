@@ -10,16 +10,21 @@ public sealed class AccountPage : FinancePage
     private Label? _difference;
     private Button? _vault;
     private string _savedName = "";
+    private Label? _code;
+    private Button? _copy;
     public AccountPage() => Prepare(this, L.T("Account"));
     protected override void OnAppearing()
     {
         base.OnAppearing(); Render();
+        Community.Current.Changed += Updated;
         if (AccountSync.Current is { } sync) sync.Changed += Updated;
     }
-    protected override void OnDisappearing() { if (AccountSync.Current is { } sync) sync.Changed -= Updated; base.OnDisappearing(); }
+    protected override void OnDisappearing() { Community.Current.Changed -= Updated; if (AccountSync.Current is { } sync) sync.Changed -= Updated; base.OnDisappearing(); }
     private void Updated(object? sender, EventArgs e)
     {
         // Background sync must not rebuild the name field while someone types.
+        if (_code != null) _code.Text = Community.Current.DisplayCode;
+        if (_copy != null) _copy.IsEnabled = Community.Current.Code.Length > 0;
         if (_status is not null) _status.Text = AccountSync.Current?.Status ?? "";
         if (_vault is not null) _vault.Text = VaultAction;
         if (_difference is not null) _difference.Text = AccountSync.Current?.ConflictDetail ?? "";
@@ -37,6 +42,23 @@ public sealed class AccountPage : FinancePage
         var body = Body();
         body.MaximumWidthRequest = 800;
         AddInfoHeading(body, L.T("Your account"), L.T("Sign in with this account on your phone and PC to see the same expenses and plans."));
+        _code = Text(Community.Current.DisplayCode,15,Green,true);
+        _code.LineBreakMode = LineBreakMode.CharacterWrap;
+        _copy = Button(L.T("Copy Vault ID"),async () => {
+            await Clipboard.Default.SetTextAsync(Community.Current.DisplayCode);
+            await DisplayAlertAsync(L.T("Vault ID"),L.T("Copied to clipboard."),L.T("OK"));
+        });
+        _copy.IsEnabled = Community.Current.Code.Length > 0;
+        _copy.AutomationId = "account-public-id";
+        body.Add(Card(Info(Text(L.T("Vault ID"),17,bold:true),L.T("Give this ID to someone who wants to invite you. Only accept invitations from people you know.")),_code,_copy));
+#if WINDOWS
+        var approval = Button(L.T("Copy PC approval code"), async () => {
+            await Clipboard.Default.SetTextAsync(Community.Current.ApprovalCode());
+            await DisplayAlertAsync(L.T("PC approval"), L.T("Send this code to the beta organizer to approve this PC for sharing. Use your Vault ID to invite someone."), L.T("OK"));
+        });
+        approval.AutomationId = "copy-pc-approval";
+        body.Add(approval);
+#endif
         var draft = _name?.Text;
         _savedName = PersonalFinances.Instance.Profile.DisplayName;
         _name = Entry(L.T("Your name"), draft ?? _savedName);

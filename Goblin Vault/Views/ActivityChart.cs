@@ -23,18 +23,20 @@ internal static class ActivityChart
     {
         var daily = ActivityLedger.DailyChanges(matches);
         return Build(daily, filter.From ?? daily.FirstOrDefault().Date, filter.Until ?? daily.LastOrDefault().Date,
-            L.T("Net cash flow"), L.T("The line starts at zero and adds each day’s cash movements for the matching transactions. Transfers between your accounts cancel out in All accounts. Product filters show the full matching purchase."), false);
+            L.T("Net cash flow"), L.T("The line starts at zero and adds each day’s cash movements for the matching transactions. Transfers between your accounts cancel out in All accounts. Product filters show the full matching purchase."), false, filter.Account);
     }
 
-    private static View Build((DateOnly Date, decimal Value)[] daily, DateOnly start, DateOnly end, string caption, string help, bool remaining)
+    private static View Build((DateOnly Date, decimal Value)[] daily, DateOnly start, DateOnly end, string caption, string help, bool remaining, Guid? account = null)
     {
         var title = Info(Text(caption, 16, Brass, true), help, "activity-chart-info");
         var header = IncomeVisibility.WithEye(title, "activity-privacy", Brass);
-        if (daily.Length == 0) return BalanceCard(header, Text(L.T("No cash movements"), 18, Colors.White));
+        View Summary(params View[] fields) => account == null ? BalanceCard(fields)
+            : AccountPresentation.Balance(AccountPresentation.Look(PersonalFinances.Instance.Profile,account),fields);
+        if (daily.Length == 0) return Summary(header, Text(L.T("No cash movements"), 18, Colors.White));
         var total = Text(remaining ? L.Money(daily[^1].Value) : Signed(daily[^1].Value), 34, Colors.White, true);
         total.AutomationId = "activity-total";
         IncomeVisibility.Protect(total);
-        return BalanceCard(header, total, Line(daily, start, end, remaining));
+        return Summary(header, total, Line(daily, start, end, remaining));
     }
 
     private static View Line((DateOnly Date, decimal Value)[] daily, DateOnly start, DateOnly end, bool remaining, bool compact = false)

@@ -17,6 +17,11 @@ internal static class AccountWorkspace
                 if (root is MainBankAccountPage) return;
                 root = new MainBankAccountPage(store, signOut, setup: true, restore: restore);
             }
+            else if (IncomeSetupPage.Required(store))
+            {
+                if (root is IncomeSetupPage) return;
+                root = new IncomeSetupPage(store, signOut);
+            }
             else
             {
                 if (root is AppShell) return;

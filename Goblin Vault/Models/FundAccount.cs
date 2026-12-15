@@ -1,6 +1,7 @@
 namespace Goblin_Vault.Models;
 
 public sealed record AccountAppearance(string Color, string Icon);
+public sealed record SharedAccountStyle(Guid Id, AccountAppearance Appearance);
 
 public sealed record CapitalCategory(Guid Id, string Name)
 {

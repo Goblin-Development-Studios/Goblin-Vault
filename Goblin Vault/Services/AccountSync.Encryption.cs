@@ -11,6 +11,16 @@ public sealed partial class AccountSync
 {
     internal VaultAccess Access { get; private set; }
     private string KeySlot => "goblin-vault.v2." + _uid;
+    internal async Task<byte[]> SharingKeyAsync()
+    {
+        var (key, active) = await LoadVaultKey();
+        if (key is not null && active && SameAccount && Access == VaultAccess.Ready)
+        {
+            try { return HMACSHA256.HashData(key, "Goblin Vault/community/v1"u8); }
+            finally { CryptographicOperations.ZeroMemory(key); }
+        }
+        throw new InvalidOperationException(L.T("Unlock encrypted sync to use sharing."));
+    }
     private async Task<(byte[]? Key, bool Active)> LoadVaultKey()
     {
         string? value;

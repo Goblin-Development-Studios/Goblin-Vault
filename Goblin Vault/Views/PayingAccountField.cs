@@ -23,6 +23,7 @@ internal sealed class PayingAccountField : VerticalStackLayout
         _picker.ItemsSource = names;
         _picker.SelectedIndex = _ids.IndexOf(original);
         Add(Field(L.T(label), _picker));
+        AccountPresentation.ColorPicker(_picker,_ids,profile);
         if (merchant is null || _ids.Count == 1) return;
         var memory = new PayingAccountSuggestions(profile, FinanceWorkspaceService.Instance.Transactions);
         var use = FinanceUi.Button("");

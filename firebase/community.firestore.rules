@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Standalone baseline for a new Firestore database. The authenticated
+    // community functions use Admin SDK transactions. All direct access is denied.
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -7,6 +7,11 @@ namespace Goblin_Vault.Services;
 public sealed record FirebaseClientConfiguration
 {
     public string ApiKey { get; init; } = "";
+    public string CommunityUrl { get; init; } = "";
+    public string AndroidAppId { get; init; } = "";
+    public string MessagingSenderId { get; init; } = "";
+    public string MessagingApiKey { get; init; } = "";
+    public string WindowsPushObjectId { get; init; } = "";
     public string DatabaseUrl { get; init; } = "https://goblin-vault-default-rtdb.europe-west1.firebasedatabase.app";
     public string GoogleWebClientId { get; init; } = "";
     public string GoogleDesktopClientId { get; init; } = "";

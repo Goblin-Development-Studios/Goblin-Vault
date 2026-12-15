@@ -79,6 +79,7 @@ public sealed class ExpensesPage : FinancePage
             };
             SemanticProperties.SetDescription(picker, L.T("Paid from"));
             accountFilter = InputSurface.Wrap(picker);
+            AccountPresentation.ColorPicker(picker,ids,profile,hasAll:true);
         }
         else _accountFilter = null;
         var search = new SearchBar { Placeholder = L.T("Search product, shop, notes or category"), Text = _search,
@@ -195,7 +196,7 @@ public sealed class ExpensesPage : FinancePage
             ? ((AppShell)Shell.Current).OpenSectionAsync("payments") : ExpenseEditor.Open(this, Render, transaction));
         edit.HorizontalOptions = LayoutOptions.Start;
         var labels = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
-        void AddLabel(string name, Color color)
+        void AddLabel(string name, Color color, bool shared = false)
         {
             var label = Text(name, 12, Ink, true);
             var chip = new Border { StrokeThickness = 0, BackgroundColor = color.WithAlpha(.11f),
@@ -203,7 +204,7 @@ public sealed class ExpensesPage : FinancePage
                 StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 7 } };
             var line = new Grid { ColumnSpacing = 5, ColumnDefinitions = { new(8), new(GridLength.Star) } };
             line.Add(new BoxView { Color = color, WidthRequest = 8, HeightRequest = 8, CornerRadius = 4, VerticalOptions = LayoutOptions.Center });
-            line.Add(label, 1);
+            line.Add(AccountPresentation.WithGroup(label,color,shared), 1);
             chip.Content = line;
             labels.Add(chip);
         }
@@ -219,12 +220,18 @@ public sealed class ExpensesPage : FinancePage
             date.Text = $"{t.DateDisplay} · {string.Join(" · ", ProductSpending.Groups(t).Select(p => p.CategoryName))}" + (t.IsPlannedPayment ? L.T(" · Bill payment") : t.CanApprove ? L.T(" · Needs review") : "");
             labels.Clear();
             var profile = PersonalFinances.Instance.Profile;
+            bool hasAccent = false;
             void ShowAccount(Guid? id)
             {
                 var account = profile.FundAccounts.FirstOrDefault(a => a.Id == id);
-                var look = account?.Appearance ?? (account == null ? profile.MainAccount?.Appearance : null)
-                    ?? AccountPresentation.Default(account == null, account?.Investment == true);
-                AddLabel(account?.Name ?? profile.MainAccount?.Name ?? L.T("Main bank account"), AccountPresentation.Tint(look));
+                var tint = AccountPresentation.Tint(AccountPresentation.Look(profile,id));
+                if (!hasAccent || _accountFilter == (id ?? Guid.Empty))
+                {
+                    title.TextColor = tint;
+                    row.Stroke = tint.WithAlpha(.32f);
+                    hasAccent = true;
+                }
+                AddLabel(account?.Name ?? profile.MainAccount?.Name ?? L.T("Main bank account"), tint,AccountPresentation.Shared(id));
             }
             if (_payments.TryGetValue(t.Id, out var split))
             {

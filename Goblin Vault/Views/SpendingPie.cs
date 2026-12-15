@@ -3,7 +3,7 @@ using static Goblin_Vault.Views.FinanceUi;
 
 namespace Goblin_Vault.Views;
 
-internal sealed record PieEntry(string Name, decimal Amount, Func<Task>? Open = null, string? Subtitle = null, Color? Tint = null);
+internal sealed record PieEntry(string Name, decimal Amount, Func<Task>? Open = null, string? Subtitle = null, Color? Tint = null, bool Shared = false);
 
 internal sealed class SpendingPie : IDrawable
 {
@@ -82,7 +82,7 @@ internal sealed class SpendingPie : IDrawable
             rows[index] = row;
             if (entry.Amount > 0)
                 row.Add(new BoxView { Color = drawable.colors[index], HeightRequest = 10, WidthRequest = 10, CornerRadius = 5, VerticalOptions = LayoutOptions.Center });
-            var name = Stack(Text(entry.Name));
+            var name = Stack(AccountPresentation.WithGroup(Text(entry.Name),drawable.colors[index],entry.Shared,$"pie-entry-{index}-group"));
             name.Spacing = 0; name.VerticalOptions = LayoutOptions.Center;
             var subtitle = entry.Subtitle != entry.Name ? entry.Subtitle : null;
             if (entry.Amount > 0 && entries.Count > 1)
@@ -107,7 +107,7 @@ internal sealed class SpendingPie : IDrawable
             button.Pressed += (_, _) => Highlight(index);
             button.BackgroundColor = Colors.Transparent; button.BorderWidth = 0; button.MinimumHeightRequest = 44;
             button.AutomationId = $"pie-entry-{index}";
-            SemanticProperties.SetDescription(button, string.Join(" · ", new[] { entry.Name, subtitle, amount.Text }.Where(s => !string.IsNullOrEmpty(s))));
+            SemanticProperties.SetDescription(button, string.Join(" · ", new[] { entry.Name, entry.Shared ? L.T("Shared account") : null, subtitle, amount.Text }.Where(s => !string.IsNullOrEmpty(s))));
             AutomationProperties.SetExcludedWithChildren(row, true);
             parent.Add(new Grid { Children = { button, row } });
         }

@@ -32,8 +32,11 @@ public sealed class ReceivedPage : FinancePage
             {
                 var account = profile.FundAccounts.FirstOrDefault(a => a.Id == payment.AccountId)?.Name
                     ?? profile.MainAccount?.Name ?? L.T("Everyday spending");
-                var row = Stack(Text($"{MoneyReceivedView.Label(payment.Kind)} · +{L.Money(payment.Amount)}", 17, Green, true),
-                    Text($"{L.Date(payment.Date)} · {account}", 14, Muted));
+                var title = Text($"{L.T(payment.Reason)} · +{L.Money(payment.Amount)}", 17, Green, true);
+                if (payment.IsEarnings) IncomeVisibility.Protect(title, $"{L.T(payment.Reason)} · {IncomeVisibility.Mask}");
+                var tint = AccountPresentation.Tint(AccountPresentation.Look(profile,payment.AccountId));
+                var row = Stack(title, AccountPresentation.WithGroup(Text($"{L.Date(payment.Date)} · {account}",14,tint),
+                    tint,AccountPresentation.Shared(payment.AccountId)));
                 if (payment.Note.Length > 0) row.Add(Text(payment.Note, 15));
                 row.Spacing = 4;
                 list.Add(Card(WithActions(row, Button(L.T("Edit"), () => MoneyReceivedView.Edit(this, Render, payment)), 425)));

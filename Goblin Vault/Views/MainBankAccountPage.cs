@@ -88,6 +88,8 @@ internal sealed class MainBankAccountPage : VaultPage
                 if (!await DisplayAlertAsync(L.T("Remove main account"), L.T("Your expenses and transfers will be kept. You will need to set up your main account again to continue."), L.T("Remove"), L.T("Cancel"))) return;
                 if (store != PersonalFinances.Instance || store.Profile.MainAccount != bank)
                     throw new InvalidOperationException(L.T("The main account has changed. Reopen it to edit the latest balance."));
+                if (Community.Current.HasSharingLink(null))
+                    throw new InvalidOperationException(L.T("Stop sharing this account before deleting it."));
                 store.SetMainAccount(null);
             }));
         SetSurface(Scroll(body));

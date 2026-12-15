@@ -211,7 +211,7 @@ public class YearOverviewPage : FinancePage
             Summary(total, sum ?? (m => Value(total, m))); Gap();
         }
         LineOf(_ => PlainRow(L.T("Description"), L.Currency, true), 28);
-        Group("Income", m => rows.Where(r => (r.IncomeId.HasValue || r.IsBuiltIn && r.Label == "Money received") && r.Values[m - 1].HasValue).ToArray(), "Total income");
+        Group("Income", m => rows.Where(r => (r.IncomeId.HasValue || r.IsBuiltIn && r.Label is "Money received" or "Earnings") && r.Values[m - 1].HasValue).ToArray(), "Total income");
         var monthlyPayments = rows.Where(r => r.IsMonthlyPayment).ToArray();
         decimal ScheduledMonthly(int m) => monthlyPayments.Sum(r => r.Values[m - 1] ?? 0);
         Group("Fixed costs", m => rows.Where(r => r.FixedCostId.HasValue && !r.IsSubscription && r.Values[m - 1].HasValue ||
@@ -365,6 +365,7 @@ public class YearOverviewPage : FinancePage
         else
         {
             var number = NumberLabel(amount); cell.Add(number, 1);
+            if (row.IsBuiltIn && row.Label == "Earnings") IncomeVisibility.Protect(number);
             if (!paid.HasValue) Grid.SetColumnSpan(number, 2);
         }
         if (row.FixedCostId is Guid cost && paid.HasValue)

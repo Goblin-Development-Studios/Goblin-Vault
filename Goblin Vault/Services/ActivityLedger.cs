@@ -14,6 +14,7 @@ public sealed record MoneyMovement(DateOnly Date, MovementKind Kind, string Name
     public FixedCostStatus? Invoice { get; init; }
     public string Note { get; init; } = "";
     public bool MonthOnly { get; init; }
+    internal string? SourceKey { get; init; }
     public decimal ChangeFor(Guid? selection) =>
         Legs.Where(l => selection == null || (l.Account ?? Guid.Empty) == selection).Sum(l => l.Amount);
 }
@@ -30,10 +31,10 @@ public static class ActivityLedger
             : profile.MainAccount?.Name ?? L.T("Main bank account");
 
         foreach (var r in profile.IncomeReceipts.Where(r => InRange(r.ReceivedOn)))
-            yield return new(r.ReceivedOn, MovementKind.Salary, r.Name, r.Amount, new CashLeg(null, r.Amount));
+            yield return new(r.ReceivedOn, MovementKind.Salary, r.Name, r.Amount, new CashLeg(null, r.Amount)) { SourceKey = r.Id };
         foreach (var p in profile.IncomingPayments.Where(p => InRange(p.Date)))
-            yield return new(p.Date, MovementKind.Received, string.IsNullOrWhiteSpace(p.Note) ? L.T(p.Kind.ToString()) : p.Note,
-                p.Amount, new CashLeg(p.AccountId, p.Amount)) { Receipt = p, Note = L.T(p.Kind.ToString()) };
+            yield return new(p.Date, MovementKind.Received, string.IsNullOrWhiteSpace(p.Note) ? L.T(p.Reason) : p.Note,
+                p.Amount, new CashLeg(p.AccountId, p.Amount)) { Receipt = p, Note = L.T(p.Reason) };
 
         var bills = book.History.Select(h => h.Id).ToHashSet();
         foreach (var t in transactions.Where(t => t.ReviewStatus == ReviewStatus.Approved && !bills.Contains(t.Id)))
@@ -51,7 +52,7 @@ public static class ActivityLedger
             var payers = bill.Reserve == null ? [bill.AccountId] : new[] { bill.AccountId, bill.Reserve.AccountId };
             var legs = payers.Distinct().Select(id => new CashLeg(id, -bill.Debit(id))).Where(l => l.Amount != 0).ToArray();
             yield return new(bill.PaidDate, MovementKind.Bill, bill.Name, bill.AmountChf, legs)
-                { Note = bill.DueMonthOnly ? L.F($"Due in {L.Month(bill.DueDate)}") : L.F($"Due {L.Date(bill.DueDate)}") };
+                { SourceKey = bill.Id.ToString("N"), Note = bill.DueMonthOnly ? L.F($"Due in {L.Month(bill.DueDate)}") : L.F($"Due {L.Date(bill.DueDate)}") };
         }
         foreach (var (date, cost, status) in MonthlyFixedCosts.PostedInvoices(profile, start, through))
         {
@@ -63,14 +64,14 @@ public static class ActivityLedger
         foreach (var plan in book.Plans)
         foreach (var move in plan.SetAsides.Where(m => InRange(m.Date)))
             yield return new(move.Date, MovementKind.Reserve, plan.Name, move.Amount,
-                new CashLeg(move.From, -move.Amount), new CashLeg(move.To, move.Amount));
+                new CashLeg(move.From, -move.Amount), new CashLeg(move.To, move.Amount)) { SourceKey = move.Id.ToString("N") };
 
         foreach (var g in goals.Where(g => !g.TransactionId.HasValue && InRange(g.Date)))
         {
             var legs = g.ReservedInAccount || g.FromAccount == g.ToAccount
                 ? new[] { new CashLeg(g.FromAccount, g.BankChange(g.FromAccount)) }
                 : [new CashLeg(g.FromAccount, g.BankChange(g.FromAccount)), new CashLeg(g.ToAccount, g.BankChange(g.ToAccount))];
-            yield return new(g.Date, MovementKind.Goal, g.GoalName, Math.Abs(g.AmountChf), legs) { Note = g.Notes ?? "" };
+            yield return new(g.Date, MovementKind.Goal, g.GoalName, Math.Abs(g.AmountChf), legs) { SourceKey = g.Id.ToString("N"), Note = g.Notes ?? "" };
         }
         foreach (var transfer in profile.FundTransfers)
         {
@@ -80,7 +81,7 @@ public static class ActivityLedger
             {
                 var date = transfer.Pattern?.At(transfer.First, i) ?? transfer.First.AddMonths(i);
                 yield return new(date, MovementKind.Transfer, Name(transfer.From) + " → " + Name(transfer.To), transfer.Amount,
-                    new CashLeg(transfer.From, -transfer.Amount), new CashLeg(transfer.To, transfer.Amount));
+                    new CashLeg(transfer.From, -transfer.Amount), new CashLeg(transfer.To, transfer.Amount)) { SourceKey = $"{transfer.Id:N}/{i}" };
             }
         }
         foreach (var fund in accounts.Values.Where(a => a.Investment))

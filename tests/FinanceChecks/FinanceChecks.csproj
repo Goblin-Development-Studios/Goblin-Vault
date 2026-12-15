@@ -39,6 +39,7 @@
     <Compile Include="../../Goblin Vault/Models/Category.cs" Link="Category.cs" />
     <Compile Include="../../Goblin Vault/Services/AccountActivity.cs" />
     <Compile Include="../../Goblin Vault/Services/ActivityLedger.cs" />
+    <Compile Include="../../Goblin Vault/Services/SharedLedger.cs" />
     <Compile Include="../../Goblin Vault/Services/MainAccountStatement.cs" />
     <Compile Include="../../Goblin Vault/Services/MonthlySpendingMoney.cs" />
     <Compile Include="../../Goblin Vault/Services/SpendingPeriod.cs" />

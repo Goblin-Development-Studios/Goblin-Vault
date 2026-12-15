@@ -26,6 +26,7 @@ public sealed class SettingsDirectoryPage : FinancePage
             new("Optional plans", AppIcons.Plans, "optional-plans", () => new OptionalPlansPage())]),
         ("Account & preferences", [
             new("Account", AppIcons.Account, "account", () => new AccountPage()),
+            new("Notifications", AppIcons.Bell, "notifications", () => new NotificationSettingsPage()),
             new("Language & region", AppIcons.Region, "regional-settings", () => new RegionalSettingsPage())]),
         (null, [new("Getting started", AppIcons.Help, "guide", null)])
     ];

@@ -14,11 +14,19 @@ public sealed record SpendingPeriod(DateOnly Start, DateOnly End, DateOnly Templ
     public static DateOnly FundedMonth(DateOnly payrollMonth, int usualDay) =>
         MonthOf(payrollMonth).AddMonths(usualDay >= 16 ? 1 : 0);
 
-    public static DateOnly SalaryMonth(FinanceProfile profile, IncomeReceipt receipt)
+    // The bank date opens the period. Its reporting month and the next estimate
+    // use one stable schedule, even when a holiday moves a deposit across the 16th.
+    public static int? UsualPayday(FinanceProfile profile, Guid salary, DateOnly payrollMonth)
     {
-        var day = profile.Items.FirstOrDefault(i => i.Id == receipt.ItemId)?.At(receipt.Month)?.ExpectedDay;
-        return FundedMonth(receipt.Month, day ?? receipt.ReceivedOn.Day);
+        var item = profile.Items.FirstOrDefault(i => i.Id == salary);
+        if (item?.At(payrollMonth)?.ExpectedDay is int day) return day;
+        var first = profile.IncomeReceipts.Where(r => r.ItemId == salary && r.Month <= payrollMonth)
+            .MinBy(r => r.Month);
+        return first == null ? null : item?.At(first.Month)?.ExpectedDay ?? first.ReceivedOn.Day;
     }
+
+    public static DateOnly SalaryMonth(FinanceProfile profile, IncomeReceipt receipt) =>
+        FundedMonth(receipt.Month, UsualPayday(profile, receipt.ItemId, receipt.Month) ?? receipt.ReceivedOn.Day);
 
     public static SpendingPeriod For(FinanceProfile profile, DateOnly today)
     {
@@ -65,7 +73,7 @@ public sealed record SpendingPeriod(DateOnly Start, DateOnly End, DateOnly Templ
         var last = receipts.Where(r => r.ReceivedOn <= today).MaxBy(r => r.ReceivedOn);
         if (last is null) return new(month, month.AddMonths(1).AddDays(-1), month, false, true);
         var expectedMonth = last.Month.AddMonths(1);
-        var day = profile.Items.FirstOrDefault(i => i.Id == id)?.At(expectedMonth)?.ExpectedDay ?? last.ReceivedOn.Day;
+        var day = UsualPayday(profile, id, expectedMonth) ?? last.ReceivedOn.Day;
         var next = receipts.Where(r => r.ReceivedOn > today).MinBy(r => r.ReceivedOn)?.ReceivedOn
             ?? PaydayPlanning.OnDay(expectedMonth, day);
         var end = next > today ? next.AddDays(-1) : today;

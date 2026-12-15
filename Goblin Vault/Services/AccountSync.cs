@@ -23,6 +23,14 @@ public sealed partial class AccountSync
     private bool _applying, _stopped;
     private long _changeVersion;
     private Microsoft.Maui.Dispatching.IDispatcherTimer? _timer;
+    private int _quietChecks;
+    internal long ContentRevision { get; private set; }
+    internal TimeSpan PollInterval => TimeSpan.FromSeconds(_quietChecks switch { 0 => 45, 1 => 90, _ => 120 });
+    private void SetQuietChecks(int count)
+    {
+        _quietChecks = Math.Min(2,count);
+        if (_timer != null && _timer.Interval != PollInterval) _timer.Interval = PollInterval;
+    }
     private string StatePath => Path.Combine(_folder, "account-sync-base.json");
     public string Status { get; private set; } = L.T("Connecting your account…");
     internal AccountConflictException? CurrentConflict { get; private set; }
@@ -60,12 +68,20 @@ public sealed partial class AccountSync
     }
     public void Start(Microsoft.Maui.Dispatching.IDispatcher dispatcher)
     {
-        _timer = dispatcher.CreateTimer(); _timer.Interval = TimeSpan.FromSeconds(45);
-        _timer.Tick += async (_, _) => { if (SameAccount) _ = ScannerLearning.Current.SyncAsync(); await RefreshCore(null); }; _timer.Start();
+        _timer = dispatcher.CreateTimer();
+        _timer.Interval = PollInterval;
+        _timer.Tick += async (_, _) => {
+            if (SameAccount) _ = ScannerLearning.Current.SyncAsync();
+            await PollAsync();
+        };
+        _timer.Start();
     }
+    internal Task<bool> PollAsync() => RefreshCore(null, idleCheck:true);
     private async void LocalChanged(object? sender, EventArgs args)
     {
         if (_applying || _stopped) return;
+        ContentRevision++;
+        SetQuietChecks(0);
         // Batch a payment's bill, expense and savings updates into one snapshot.
         var version = Interlocked.Increment(ref _changeVersion);
         await Task.Delay(500);
@@ -89,7 +105,7 @@ public sealed partial class AccountSync
     internal Task<bool> ResolveAsync(string choice, AccountConflictException reviewed) =>
         RefreshCore(choice, waitForTurn: true, reviewed: reviewed);
 
-    private async Task<bool> RefreshCore(string? resolution, byte[]? supplied = null, bool enrolling = false, bool waitForTurn = false, AccountConflictException? reviewed = null)
+    private async Task<bool> RefreshCore(string? resolution, byte[]? supplied = null, bool enrolling = false, bool waitForTurn = false, AccountConflictException? reviewed = null, bool idleCheck = false)
     {
         if (!SameAccount) return false;
         if (supplied is not null || waitForTurn) await _gate.WaitAsync();
@@ -259,6 +275,11 @@ public sealed partial class AccountSync
                 if (!SameAccount) return false;
                 HasConflict = false; CurrentConflict = null; _choices.Clear();
                 pending |= editVersion != Interlocked.Read(ref _changeVersion);
+                // Only a successful unchanged timer tick backs off. User edits,
+                // explicit refreshes and foreground resumes remain immediate.
+                bool changed = publishing || merge.ChangedFiles.Length > 0;
+                if (changed) ContentRevision++;
+                SetQuietChecks(idleCheck && !changed && !pending ? _quietChecks + 1 : 0);
                 Status = pending ? L.T("Changes waiting to sync.") : L.T("All changes synced.");
                 return true;
             }

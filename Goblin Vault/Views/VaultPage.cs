@@ -10,6 +10,12 @@ public class VaultPage : ContentPage
     private readonly Button _back;
     private readonly Grid _header;
     private readonly Button _settings;
+    private readonly HorizontalStackLayout _tools;
+    private readonly Grid _root;
+    private readonly Button _bell;
+    private readonly Border _badge;
+    private NotificationPanel? _inbox;
+    private Community? _community;
     private readonly Image _brand;
     private readonly Label _title;
     private View? _desktopBar;
@@ -60,12 +66,26 @@ public class VaultPage : ContentPage
 #endif
         _header = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
             BackgroundColor = Pine, Padding = new Thickness(16, 6), MinimumHeightRequest = 60, ColumnSpacing = 10 };
-        _header.Add(leading); _header.Add(title, 1); _header.Add(_settings, 2);
+        _bell = HeaderButton(AppIcons.Bell, "Notifications", "inbox-bell");
+        _badge = new Border { AutomationId = "inbox-unread", IsVisible = false, InputTransparent = true,
+            HeightRequest = 12, WidthRequest = 12, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.End,
+            Stroke = Pine, StrokeThickness = 1.5, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 },
+            BackgroundColor = Color.FromArgb("#FF5353") };
+        _tools = new HorizontalStackLayout { Spacing = 6, IsVisible = _settings.IsVisible,
+            Children = { new Grid { Children = { _bell, _badge } }, _settings } };
+        _bell.Clicked += (_, _) => {
+            if (_inbox != null) { DismissInbox(); return; }
+            _inbox = new NotificationPanel(this,DismissInbox);
+            _root!.Add(_inbox);
+            Grid.SetRowSpan(_inbox,3);
+            _ = Community.Current.RefreshAsync();
+        };
+        _header.Add(leading); _header.Add(title, 1); _header.Add(_tools, 2);
         _header.SizeChanged += (_, _) => {
             if (_header.Width <= 0) return;
             _header.Padding = new Thickness(Inset(_header.Width), 6);
         };
-        var grid = new Grid { RowDefinitions = { new(GridLength.Auto), new(1), new(GridLength.Star) } };
+        var grid = _root = new Grid { RowDefinitions = { new(GridLength.Auto), new(1), new(GridLength.Star) } };
         grid.Add(_header);
         grid.Add(new BoxView { Color = Brass }, 0, 1);
         grid.Add(_surface, 0, 2);
@@ -92,13 +112,55 @@ public class VaultPage : ContentPage
         ToolTipProperties.SetText(_back, L.T("Back"));
         SemanticProperties.SetDescription(_settings, L.T("Settings"));
         ToolTipProperties.SetText(_settings, L.T("Settings"));
+        if (_tools.IsVisible)
+        {
+            if (_inbox != null) _inbox.ShowingMessage = false;
+            if (_community != null) _community.Changed -= InboxChanged;
+            _community = Community.Current;
+            _community.Changed += InboxChanged;
+            InboxChanged(null,EventArgs.Empty);
+        }
+    }
+
+    private void InboxChanged(object? sender, EventArgs args)
+    {
+        if (_community == null) return;
+        _badge.IsVisible = _community.Messages.Any(m => !m.Read);
+        SemanticProperties.SetDescription(_bell,L.T(_badge.IsVisible ? "Unread notifications" : "Notifications"));
+        ToolTipProperties.SetText(_bell,L.T("Notifications"));
+        _inbox?.Render();
+        if (_community.TakeAlert() is { } message)
+            Dispatcher.Dispatch(async () => {
+                if (_community == null) return;
+                DismissInbox();
+                try { await NotificationPanel.Open(this,message); }
+                catch { /* The message remains accessible from the bell. */ }
+            });
+    }
+    private void DismissInbox()
+    {
+        if (_inbox != null) _root.Remove(_inbox);
+        _inbox = null;
+    }
+    protected override bool OnBackButtonPressed()
+    {
+        if (_inbox == null) return base.OnBackButtonPressed();
+        DismissInbox();
+        return true;
+    }
+    protected override void OnDisappearing()
+    {
+        if (_inbox?.ShowingMessage != true) DismissInbox();
+        if (_community != null) _community.Changed -= InboxChanged;
+        _community = null;
+        base.OnDisappearing();
     }
 
     private Button? _info;
     internal void SetPageInfo(string explanation)
     {
         if (_info != null) _header.Remove(_info);
-        else { _header.ColumnDefinitions.Add(new(GridLength.Auto)); Grid.SetColumn(_settings, 3); }
+        else { _header.ColumnDefinitions.Add(new(GridLength.Auto)); Grid.SetColumn(_tools, 3); }
         _info = InfoSheet.Trigger(Title, explanation, Brass);
         _header.Add(_info, 2);
     }

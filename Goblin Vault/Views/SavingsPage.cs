@@ -48,7 +48,9 @@ public sealed class SavingsPage : FinancePage
         {
             var assign = Button(L.T("Choose accounts"), () => Assign(movement));
             assign.IsVisible = movement.TransactionId == null;
-            body.Add(Card(Text($"{movement.GoalName} · {Money(movement.AmountChf)}", 16, bold: true),
+            var account = movement.ReservedInAccount ? movement.FromAccount : movement.ToAccount;
+            var tint = AccountPresentation.Tint(AccountPresentation.Look(PersonalFinances.Instance.Profile,account));
+            body.Add(Card(Text($"{movement.GoalName} · {Money(movement.AmountChf)}", 16, tint, true),
             Text($"{L.Date(movement.Date)} · {movement.Notes}", 13, Muted), assign, Button(L.T("Undo contribution"), async () => {
                 if (!await DisplayAlertAsync(L.T("Undo contribution?"), L.T("This removes the contribution from the goal's saved balance."), L.T("Undo"), L.T("Cancel"))) return;
                 _service.DeleteMovement(movement.Id); CheckSaved(); Render();

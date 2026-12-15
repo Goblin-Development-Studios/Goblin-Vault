@@ -147,7 +147,7 @@ public class RecurringSettingsPage : FinancePage
             : kind == RecurringItemKind.Income ? L.T("This changes your usual income. For a one-month difference, use Edit this month's income on Home.") : L.T("This changes your usual fixed cost. For a one-month difference, use Edit this month's fixed costs on Home."));
         form.Form.Add(Field(L.T(item is null ? "Starts in" : "Change applies from"), from));
         form.Form.Add(Field(billing != null ? L.T("Renewal day") : kind == RecurringItemKind.Income ? L.T("Expected payday (day of month, optional)") : L.T("Usual payment day (optional)"), day,
-            billing != null ? L.T("Enter a day from 1 to 31. Short months use their last day.") : kind == RecurringItemKind.Income ? L.T("For pay around the 22nd–23rd, use 23 for planning. This is an estimate; it does not mark income as received.") : L.T("Leave blank if you only know the month.")));
+            billing != null ? L.T("Enter a day from 1 to 31. Short months use their last day.") : kind == RecurringItemKind.Income ? L.T("Your usual payday determines the month. If it is blank, the first confirmed payday is used. For an unusual first payment, set the usual day in Settings → Income.") : L.T("Leave blank if you only know the month.")));
         var previous = new Switch { IsToggled = current != null && MonthlyFixedCosts.BillsPreviousMonth(current) };
         if (kind == RecurringItemKind.FixedCost) form.Form.Add(Field(L.T("Billed for the previous month"), previous,
             L.T("For example, the November invoice is due in December. Choose the due month when recording a payment.")));

@@ -18,6 +18,7 @@ internal static class PaymentPlanningUi
         var picker = new Picker { ItemsSource = choices.Select(r => r == null ? L.T("Choose an account") : AccountName(r.AccountId)).ToArray(),
             SelectedIndex = Math.Max(0, choices.IndexOf(plan?.Reserve)), AutomationId = "bill-reserve-account",
             IsEnabled = plan?.Reserve == null || plan.Funded == 0 };
+        AccountPresentation.ColorPicker(picker,choices.Select(r => r?.AccountId).ToArray(),profile,hasAll:true);
         return (picker, () => picker.SelectedIndex < 0 ? null : choices[picker.SelectedIndex]);
     }
 
@@ -55,7 +56,7 @@ internal static class PaymentPlanningUi
             form.Form.Add(Button(L.T("Close"), () => page.Navigation.PopModalAsync()));
         foreach (var movement in bill.SetAsides.Where(s => s.Cycle == bill.FundingCycle).OrderByDescending(s => s.Date))
             form.Form.Add(Card(Text($"{L.Date(movement.Date)} · {L.Money(movement.Amount)}", 16, bold: true),
-                Text($"{AccountName(movement.From)} → {AccountName(movement.To)}", 14),
+                AccountPresentation.Names(PersonalFinances.Instance.Profile,[movement.From,movement.To]," → ",14),
                 Button(L.T("Undo set-aside"), async () => {
                     if (!await form.DisplayAlertAsync(L.T("Undo set-aside"), L.T("Reverse this transfer in both account balances?"), L.T("Undo"), L.T("Cancel"))) return;
                     if (owner != AccountData.UserId) return;

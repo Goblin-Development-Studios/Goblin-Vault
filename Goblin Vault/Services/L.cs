@@ -12,8 +12,18 @@ public static class L
     public static readonly string[] Currencies = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
         .Select(c => new RegionInfo(c.Name).ISOCurrencySymbol).Distinct().Order().ToArray();
     private static readonly Dictionary<string, Dictionary<string, string>> Catalogs = Languages.Where(l => l != "en")
-        .ToDictionary(l => l, l => JsonSerializer.Deserialize<Dictionary<string, string>>(
-            typeof(L).Assembly.GetManifestResourceStream($"Goblin_Vault.Localization.{l}.json")!)!);
+        .ToDictionary(l => l, ReadCatalog);
+
+    private static Dictionary<string, string> ReadCatalog(string language)
+    {
+        using var stream = typeof(L).Assembly.GetManifestResourceStream($"Goblin_Vault.Localization.{language}.json")
+            ?? throw new InvalidDataException($"Missing translation catalog for {language}.");
+        using var catalog = JsonDocument.Parse(stream);
+        var strings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in catalog.RootElement.EnumerateObject())
+            strings[entry.Name] = entry.Value.GetString() ?? throw new InvalidDataException($"Missing translation for {entry.Name}.");
+        return strings;
+    }
     public static RegionalPreferences Current { get; private set; } = new();
     public static CultureInfo LanguageCulture => CultureInfo.GetCultureInfo(Current.Language);
     public static CultureInfo NumberCulture => CultureInfo.GetCultureInfo(Current.NumberCulture);

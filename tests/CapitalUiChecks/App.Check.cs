@@ -57,6 +57,18 @@ public partial class App : Application
                 Expect(store.Profile.MainAccount is null && Find<Label>(setup, "main-account-error").Text == L.T("Choose the date of the bank balance you entered."), "statement date must be supplied");
                 Find<DatePicker>(setup, "main-statement-date").Date = today.ToDateTime(TimeOnly.MinValue);
                 submit.SendClicked();
+                await WaitFor(() => window.Page is IncomeSetupPage { IsLoaded: true });
+                var incomeSetup = (IncomeSetupPage)window.Page!;
+                var saveChoice = Find<Button>(incomeSetup, "save-income-setup");
+                Expect(!saveChoice.IsEnabled && !Find<Button>(incomeSetup, "settings-menu").IsVisible &&
+                    !Find<Button>(incomeSetup, "page-back").IsVisible && !store.Profile.SeenGettingStarted,
+                    "income setup requires a choice before the optional walkthrough and workspace");
+                ((IButtonController)Find<Button>(incomeSetup, "setup-income-Monthly")).SendClicked();
+                Expect(!Find<Switch>(incomeSetup, "setup-include-balance").IsToggled, "monthly pay keeps the standard budget default");
+                ((IButtonController)Find<Button>(incomeSetup, "setup-income-Irregular")).SendClicked();
+                Expect(saveChoice.IsEnabled && Find<Switch>(incomeSetup, "setup-include-balance").IsToggled,
+                    "irregular earnings start with the main opening balance included");
+                ((IButtonController)saveChoice).SendClicked();
                 await WaitFor(() => window.Page is AppShell first && first.Navigation.ModalStack.LastOrDefault() is NavigationPage { RootPage: GettingStartedPage });
                 var firstShell = (AppShell)window.Page!;
                 Expect(store.Profile.MainAccount?.OpeningBalance == 0 && store.Profile.FundAccounts.Count == 0, "explicit zero configures exactly one default main account");
@@ -64,16 +76,38 @@ public partial class App : Application
                 var startTour = Find<Button>((ContentPage)tour.CurrentPage, "guide-start");
                 ((IButtonController)startTour).SendClicked();
                 await WaitFor(() => tour.CurrentPage is OverviewPage { IsLoaded: true } && startTour.IsEnabled);
-                Expect(Find<Button>((OverviewPage)tour.CurrentPage, "home-add-expense").IsEnabled, "first guide step highlights the actual expense action");
-                ((IButtonController)Find<Button>((OverviewPage)tour.CurrentPage, "guide-next")).SendClicked();
-                await WaitFor(() => tour.CurrentPage is CapitalPage { IsLoaded: true });
-                Expect(Find<Button>((CapitalPage)tour.CurrentPage, "capital-main-account").Text == store.Profile.MainAccount?.Name, "second guide step opens Capital with the configured main account");
-                ((IButtonController)Find<Button>((CapitalPage)tour.CurrentPage, "guide-next")).SendClicked();
-                await WaitFor(() => tour.CurrentPage is OverviewPage { IsLoaded: true });
+                var earningsPage = (OverviewPage)tour.CurrentPage;
+                Expect(store.Profile.SpendingCycle.Pattern == IncomePattern.Irregular && store.Profile.Items.Count == 0,
+                    "irregular setup persists without inventing a salary");
+                ((IButtonController)Find<Button>(earningsPage, "home-money-received")).SendClicked();
+                await WaitFor(() => earningsPage.Navigation.ModalStack.LastOrDefault() is NavigationPage { CurrentPage: FinanceFormPage { IsLoaded: true } });
+                var payForm = (ContentPage)((NavigationPage)earningsPage.Navigation.ModalStack.Last()).CurrentPage;
+                Expect((string)Find<Picker>(payForm, "money-received-reason").SelectedItem == L.T("Earnings"),
+                    "the irregular walkthrough opens the real earnings form with the right reason");
+                Find<Entry>(payForm, "money-received-amount").Text = L.Input(70);
+                var saveWage = Find<Button>(payForm, "save-money-received");
+                ((IButtonController)saveWage).SendClicked();
+                await WaitFor(() => saveWage.IsEnabled && earningsPage.IsLoaded &&
+                    earningsPage.Navigation.ModalStack.LastOrDefault() == tour && store.Profile.IncomingPayments.Count == 1);
+                var wage = store.Profile.IncomingPayments.Single();
+                Expect(wage is { IsEarnings: true, Amount: 70, ExpenseId: null, AccountId: null } &&
+                    wage.Date == today && store.Profile.IncomeReceipts.Count == 0, "the live form posts earnings once without a salary or repayment");
+                var nextAfterEarnings = Find<Button>(earningsPage, "guide-next");
+                ((IButtonController)nextAfterEarnings).SendClicked();
+                await WaitFor(() => tour.CurrentPage != earningsPage && tour.CurrentPage is OverviewPage { IsLoaded: true } && nextAfterEarnings.IsEnabled);
+                Expect(Find<Button>((OverviewPage)tour.CurrentPage, "home-add-expense").IsEnabled, "guide highlights the actual expense action after earnings");
+                var nextAfterExpense = Find<Button>((OverviewPage)tour.CurrentPage, "guide-next");
+                ((IButtonController)nextAfterExpense).SendClicked();
+                await WaitFor(() => tour.CurrentPage is CapitalPage { IsLoaded: true } && nextAfterExpense.IsEnabled);
+                Expect(Find<Button>((CapitalPage)tour.CurrentPage, "capital-main-account").Text == store.Profile.MainAccount?.Name, "guide opens Capital with the configured main account");
+                var nextAfterCapital = Find<Button>((CapitalPage)tour.CurrentPage, "guide-next");
+                ((IButtonController)nextAfterCapital).SendClicked();
+                await WaitFor(() => tour.CurrentPage is OverviewPage { IsLoaded: true } && nextAfterCapital.IsEnabled);
                 var finish = Find<Button>((OverviewPage)tour.CurrentPage, "guide-next");
-                Expect(finish.Text == L.T("Finish guide"), "third guide step ends at the spending balance");
+                Expect(finish.Text == L.T("Finish guide"), "guide ends at the spending balance");
                 ((IButtonController)finish).SendClicked();
                 await WaitFor(() => firstShell.Navigation.ModalStack.Count == 0);
+                store.DeleteMoneyIn(wage);
                 store.MarkGuideSeen();
                 store.SetMainAccount(null);
                 await WaitFor(() => window.Page is MainBankAccountPage);
@@ -84,12 +118,123 @@ public partial class App : Application
                 Expect(shell.Navigation.ModalStack.Count == 0, "restored main account unlocks without a second setup or tour");
                 store.SaveItem(null, RecurringItemKind.Income, month, "Salary", 3850);
                 var salary = store.Profile.Items.Single().Id;
+                var initialRule = store.Profile.SpendingCycle;
+                store.SaveSpendingCycle(new(SalaryId: salary) { Pattern = IncomePattern.Mixed });
+                var previous = month.AddMonths(-1);
+                store.SaveItem(salary, RecurringItemKind.Income, previous, "Salary", 3850);
+                store.SetIncomeReceipt(salary, previous, null, 3850, previous.AddDays(22));
+                await WaitFor(() => shell.CurrentPage is OverviewPage { IsLoaded: true });
+                var payrollHome = (OverviewPage)shell.CurrentPage!;
+                await IncomeDeposits.Edit(payrollHome, salary, month, "Salary", 3850, null, () => { });
+                var confirm = (ContentPage)((NavigationPage)payrollHome.Navigation.ModalStack.Last()).CurrentPage;
+                Find<DatePicker>(confirm, "deposit-date").Date = month.ToDateTime(TimeOnly.MinValue);
+                Expect(Find<Label>(confirm, "deposit-period").Text == L.F($"Funds {L.Month(month.AddMonths(1))}") &&
+                    store.Profile.IncomeReceipts.Count == 1, "an early salary previews the next month without posting a deposit");
+                await payrollHome.Navigation.PopModalAsync(false);
+                store.SetIncomeReceipt(salary, previous, store.Profile.IncomeReceipts.Single(), null, default);
+                store.SaveSpendingCycle(initialRule);
                 store.SetIncomeReceipt(salary, month, null, 3850, today);
                 for (int i = 0; i < 40 && shell.CurrentPage is null; i++) await Task.Delay(50);
                 await shell.OpenSectionAsync("capital");
                 for (int i = 0; i < 40 && shell.CurrentPage is not CapitalPage; i++) await Task.Delay(50);
                 var capital = shell.CurrentPage as CapitalPage ?? throw new InvalidOperationException("Capital did not open.");
                 await Check(capital, "capital-total-value", 3050, "single account after salary confirmation");
+                var firstSavings = new FundAccount(Guid.NewGuid(),"A",100,false);
+                var secondSavings = new FundAccount(Guid.NewGuid(),"B",200,false);
+                var sample = store.Profile with { FundAccounts = [firstSavings,secondSavings] };
+                var looks = new[] {AccountPresentation.Look(sample,null),AccountPresentation.Look(sample,firstSavings.Id),
+                    AccountPresentation.Look(sample,secondSavings.Id),AccountPresentation.Suggest(sample,new("Forest","Bank"))};
+                Expect(looks.Select(s => s.Color).Distinct().Count() == looks.Length,"unused account colors come first, even for accounts of the same type");
+                Expect(!AccountPresentation.Shared(null) && !capital.Content!.GetVisualTreeDescendants().Any(v => v is Image { AutomationId:"capital-main-account-group" }),
+                    "a private account has no group icon");
+                Community.Current.FixtureStatements(true,today);
+                await Check(capital,"capital-total-value",3125,"shared capital counts the owner correction once and the invited balance once");
+                var joinedId = new string('c',32);
+                Expect(Find<Image>(capital,"capital-main-account-group").Source is FontImageSource { Glyph: AppIcons.Group } &&
+                    Find<Image>(capital,"joined-" + joinedId + "-group").WidthRequest == 16 &&
+                    Find<Image>(capital,"pie-entry-0-group").Source is FontImageSource { Glyph: AppIcons.Group } &&
+                    SemanticProperties.GetDescription(Find<Button>(capital,"capital-main-account"))!.Contains(L.T("Shared account")),
+                    "owner and guest see a separate small shared marker on Capital and the chart");
+                ((IButtonController)Find<Button>(capital,"joined-" + new string('c',32))).SendClicked();
+                await WaitFor(() => capital.Navigation.ModalStack.LastOrDefault() is NavigationPage { CurrentPage.IsLoaded:true });
+                var jointPage = (VaultPage)((NavigationPage)capital.Navigation.ModalStack.Last()).CurrentPage;
+                ((IButtonController)Find<Button>(jointPage,"edit-shared-style")).SendClicked();
+                await WaitFor(() => capital.Navigation.ModalStack.LastOrDefault() is NavigationPage { CurrentPage:FinanceFormPage { IsLoaded:true } });
+                var appearance = (FinanceFormPage)((NavigationPage)capital.Navigation.ModalStack.Last()).CurrentPage;
+                Find<Picker>(appearance,"account-color").SelectedIndex = 3;
+                var saveStyle = Find<Button>(appearance,"save-shared-style");
+                ((IButtonController)saveStyle).SendClicked();
+                await WaitFor(() => saveStyle.IsEnabled && capital.Navigation.ModalStack.LastOrDefault() is NavigationPage nav && nav.CurrentPage == jointPage);
+                var myLook = AccountPresentation.JoinedLooks(store.Profile,Community.Current.Joined)[joinedId];
+                Expect(myLook.Color == "Rose" && myLook.Icon == "Wallet" && AccountPresentation.Look(store.Profile,null) == looks[0],
+                    "the guest's account appearance leaves the owner's icon and color intact");
+                var jointEntry = Find<Button>(jointPage,"shared-entry-a" + new string('b',32));
+                Expect(jointEntry.TextColor.Equals(AccountPresentation.Tint(myLook)),"joined account transactions use the selected color");
+                Expect(jointEntry.Text.Contains("Coffee") && jointEntry.IsEnabled,"an accepted guest can open every shared entry");
+                ((IButtonController)jointEntry).SendClicked();
+                await WaitFor(() => capital.Navigation.ModalStack.LastOrDefault() is NavigationPage { CurrentPage:FinanceFormPage { IsLoaded:true } });
+                var guestEditor = (FinanceFormPage)((NavigationPage)capital.Navigation.ModalStack.Last()).CurrentPage;
+                Expect(guestEditor.Form.GetVisualTreeDescendants().OfType<Entry>().Any(e => e.Text == "Coffee") &&
+                    guestEditor.Form.GetVisualTreeDescendants().OfType<Button>().Any(b => b.Text == L.T("Delete entry")),
+                    "guest editor provides the selected entry and a delete action");
+                await capital.Navigation.PopModalAsync(false);
+                await capital.Navigation.PopModalAsync(false);
+                Community.Current.FixtureStatements(false,today);
+                await Check(capital,"capital-total-value",3050,"removing the test shares leaves the private account intact");
+                Community.Current.FixtureInbox();
+                var bell = Find<Button>(capital,"inbox-bell");
+                var dot = Find<Border>(capital,"inbox-unread");
+                Expect(dot.IsVisible,"new messages show an unread badge");
+                ((IButtonController)bell).SendClicked();
+                await WaitFor(() => Find<NotificationPanel>(capital,"inbox-popup").Height > 0);
+                Expect(shell.CurrentPage == capital && !Find<CheckBox>(capital,"inbox-mark-all").IsChecked,
+                    "opening the notification popup keeps messages unread and stays on Capital");
+                var preview = Find<Label>(capital,"inbox-preview-" + new string('a',32));
+                Expect(preview.MaxLines == 2 && preview.Text == "Invite someone to manage your household account.",
+                    "notification preview uses the first paragraph and limits body text");
+                if (Environment.GetEnvironmentVariable("GV_INBOX_PREVIEWS") == "1")
+                {
+                    foreach (int width in new[] { 1120, 390 })
+                    {
+                        window.Width = width;
+                        window.Height = 850;
+                        await Task.Delay(750);
+                        var sheet = Find<Border>(capital,"inbox-sheet");
+                        Expect(sheet.Width <= capital.Width && sheet.Height <= capital.Height &&
+                            Find<Border>(capital,"inbox-picture-" + new string('a',32)).Width > 0 && preview.Width > 100,
+                            $"inbox preview and thumbnail fit at {width}");
+                        var shot = await sheet.CaptureAsync() ?? throw new InvalidOperationException("No inbox preview");
+                        using var file = File.Create(Path.Combine(AppContext.BaseDirectory,$"inbox-{width}.png"));
+                        await shot.CopyToAsync(file);
+                    }
+                    window.Width = 1120;
+                    await Task.Delay(350);
+                }
+                ((IButtonController)Find<Button>(capital,"inbox-filter-updates")).SendClicked();
+                ((IButtonController)Find<Button>(capital,"inbox-find")).SendClicked();
+                Find<Entry>(capital,"inbox-search").Text = "PURCHASES";
+                Expect(capital.Content!.GetVisualTreeDescendants().OfType<Button>().Count(b=>b.AutomationId?.StartsWith("inbox-message-") == true) == 1 &&
+                    Community.Current.Messages.All(m=>!m.Read),"search matches update body and leaves the full inbox unread");
+                ((IButtonController)Find<Button>(capital,"inbox-message-" + new string('a',32))).SendClicked();
+                await WaitFor(() => Community.Current.Messages.Count(m => m.Read) == 1);
+                Expect(capital.Navigation.ModalStack.Last() is NavigationPage { CurrentPage:ContentPage messagePage } &&
+                    Find<Label>(messagePage,"notification-full-text").Text == Community.Current.Messages[0].Body,
+                    "a message opens as a full page with its original paragraphs");
+                await capital.Navigation.PopModalAsync(false);
+                await WaitFor(() => dot.IsVisible);
+                Expect(Find<Entry>(capital,"inbox-search").Text == "PURCHASES","returning from a full message keeps the filtered inbox");
+                Find<CheckBox>(capital,"inbox-mark-all").IsChecked = true;
+                Expect(!dot.IsVisible && Community.Current.Messages.All(m => m.Read),"mark all clears the remaining badge");
+                ((IButtonController)Find<Button>(capital,"inbox-close")).SendClicked();
+                await shell.OpenSettingsAsync("notifications");
+                await WaitFor(() => shell.CurrentPage is NotificationSettingsPage { IsLoaded:true });
+                var notifications = (NotificationSettingsPage)shell.CurrentPage!;
+                Find<Switch>(notifications,"push-activity").IsToggled = true;
+                Expect(Community.Current.Enabled("activity") && !Community.Current.Enabled("updates") &&
+                    !Community.Current.Enabled("invites"), "the three push choices are independent");
+                Find<Switch>(notifications,"push-activity").IsToggled = false;
+                await shell.GoToAsync("..",false);
+                await WaitFor(() => shell.CurrentPage == capital);
                 var gear = Find<Button>(capital, "settings-menu");
                 var root = ((Microsoft.UI.Xaml.FrameworkElement)gear.Handler!.PlatformView!).XamlRoot;
                 static IEnumerable<Microsoft.UI.Xaml.Controls.MenuFlyoutItem> MenuItems(Microsoft.UI.Xaml.DependencyObject node)
@@ -101,13 +246,18 @@ public partial class App : Application
                 Microsoft.UI.Xaml.Controls.MenuFlyoutItem[] OpenMenu() => NativeTree.GetOpenPopupsForXamlRoot(root)
                     .Where(p => p.IsOpen && p.Child != null).SelectMany(p => MenuItems(p.Child)).ToArray();
                 ((IButtonController)gear).SendClicked();
-                await WaitFor(() => OpenMenu().Length == 8);
-                Expect(shell.CurrentPage == capital, "the desktop gear opens an eight-item dropdown over the current page");
+                await WaitFor(() => OpenMenu().Length == 9);
+                Expect(shell.CurrentPage == capital && OpenMenu().Any(i => i.Text == L.T("Notifications")), "the desktop settings dropdown includes notifications");
                 var link = OpenMenu().Single(i => i.Text == L.T("Spending period"));
                 var peer = NativePeers.FrameworkElementAutomationPeer.CreatePeerForElement(link);
                 ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(NativePeers.PatternInterface.Invoke)).Invoke();
                 await WaitFor(() => shell.CurrentPage is SpendingPeriodPage { IsLoaded: true });
                 Expect(Find<Picker>((SpendingPeriodPage)shell.CurrentPage!, "cycle-mode").IsEnabled, "the dropdown opens the spending period editor directly");
+                var patternPicker = Find<Picker>((SpendingPeriodPage)shell.CurrentPage!, "cycle-income");
+                Expect(patternPicker.SelectedIndex == (int)IncomePattern.Irregular, "the setup choice can be revisited in settings");
+                patternPicker.SelectedIndex = (int)IncomePattern.Mixed;
+                Expect(!Find<Switch>((SpendingPeriodPage)shell.CurrentPage!, "cycle-include-balance").IsToggled &&
+                    store.Profile.SpendingCycle.Pattern == IncomePattern.Irregular, "changing the preset previews defaults without saving");
                 await shell.GoToAsync("..", false);
                 await WaitFor(() => shell.CurrentPage == capital);
                 var phoneTabs = (ScrollView)SectionNavigation.Subpages("savings", true)!;
@@ -221,6 +371,7 @@ public partial class App : Application
                 await Task.Delay(400);
                 var detail = (ContentPage)((NavigationPage)shell.Navigation.ModalStack.Last()).CurrentPage;
                 await Check(detail, "capital-current-balance", -800, "open the only account after reload");
+                Expect(Find<Button>(detail,"share-account").IsVisible,"a selected bank account offers sharing");
                 store.SetIncomeReceipt(salary, month, null, 3850, today);
                 await Check(detail, "capital-current-balance", 3050, "confirm salary while account is visible");
                 store.SetIncomeReceipt(salary, month, store.Profile.IncomeReceipts.Single(), 3850, today);

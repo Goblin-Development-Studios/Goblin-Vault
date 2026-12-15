@@ -8,7 +8,6 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
 {
     private readonly FinanceProfileStore _store = PersonalFinances.Instance;
     private FinanceProfile Profile => _store.Profile;
-    private string Name(Guid? id) => id is null ? Profile.MainAccount?.Name ?? L.T("Everyday spending") : Profile.FundAccounts.Single(a => a.Id == id).Name;
 
     public void Populate(VerticalStackLayout body, DateOnly today, InvestmentViews marketPrices)
     {
@@ -17,13 +16,24 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             SavingsGoalService.Instance.Movements, today)?.Balance ?? 0;
         var accounts = new List<(Guid? Id, string Name, AccountAppearance Look, CapitalCategory Category, decimal Balance)>();
         if (Profile.MainAccount is { } main)
-            accounts.Add((null, main.Name, main.Appearance ?? AccountPresentation.Default(true, false),
+            accounts.Add((null, main.Name, AccountPresentation.Look(Profile,null),
                 CapitalCategory.Resolve(Profile, main.CategoryId, CapitalCategory.Everyday), mainBalance));
         foreach (var a in Profile.FundAccounts)
-            accounts.Add((a.Id, a.Name, a.Appearance ?? AccountPresentation.Default(false, a.Investment),
+            accounts.Add((a.Id, a.Name, AccountPresentation.Look(Profile,a.Id),
                 CapitalCategory.Resolve(Profile, a.CategoryId, a.Investment ? CapitalCategory.Investments : a.Spending ? CapitalCategory.Everyday : CapitalCategory.Savings),
                 FundBalances.Value(Profile, a, today, transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements)));
-        var entries = accounts.Select(a => new PieEntry(a.Name, a.Balance, () => OpenAccount(a.Id), AccountPresentation.CategoryName(a.Category)))
+        var community = Community.Current;
+        for (int i = 0; i < accounts.Count; i++)
+        {
+            var a = accounts[i];
+            if (community.Owned(a.Id) is { } shared) accounts[i] = a with { Balance=a.Balance + shared.Adjustment };
+        }
+        var joined = community.Joined.ToArray();
+        var joinedLooks = AccountPresentation.JoinedLooks(Profile,joined);
+        var entries = accounts.Select(a => new PieEntry(a.Name, a.Balance, () => OpenAccount(a.Id), AccountPresentation.CategoryName(a.Category),
+                AccountPresentation.Tint(a.Look), AccountPresentation.Shared(a.Id)))
+            .Concat(joined.Where(r => r.Statement.Currency == L.Currency).Select(r => new PieEntry(r.Statement.Name,r.Statement.Balance,
+                () => SharingView.Open(page,null,r.Link.Id),L.T("Shared accounts"),AccountPresentation.Tint(joinedLooks[r.Link.Id]),true)))
             .Concat(Profile.PhysicalAssets.Select(a => new PieEntry(a.Name, a.Value, () => PhysicalAssetsView.Edit(page, _store, refresh, a), L.T("Physical assets"))))
             .OrderByDescending(e => e.Amount).ThenBy(e => e.Name).ToArray();
         var totalValue = Text(L.Money(entries.Sum(e => e.Amount)), 36, Colors.White, true);
@@ -52,9 +62,22 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                 button.AutomationId = account.Id is Guid id ? $"capital-account-{id:N}" : "capital-main-account";
                 if (FundBalances.IsSpending(Profile, account.Id)) button.StyleId = "guide-everyday-account";
                 else if (Profile.FundAccounts.Any(f => f.Id == account.Id && f.Investment)) button.StyleId = "guide-investment-account";
-                section.Add(AccountPresentation.BalanceRow(button, account.Name, account.Balance, account.Look));
+                section.Add(AccountPresentation.BalanceRow(button, account.Name, account.Balance, account.Look,AccountPresentation.Shared(account.Id)));
             }
             body.Add(Card(section));
+        }
+        if (joined.Length > 0)
+        {
+            var shared = Stack(Info(Text(L.T("Shared accounts"),19,bold:true),
+                L.T("Total capital includes the full balance of each shared account in your display currency. Other currencies are listed separately.")));
+            foreach (var room in joined)
+            {
+                var row = Button("",() => SharingView.Open(page,null,room.Link.Id));
+                row.AutomationId = "joined-" + room.Link.Id;
+                shared.Add(AccountPresentation.BalanceRow(row,room.Statement.Name,room.Statement.Balance,joinedLooks[room.Link.Id],
+                    shared:true,currency:room.Statement.Currency));
+            }
+            body.Add(Card(shared));
         }
     }
 
@@ -75,7 +98,8 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
         View TransferRow(FundTransfer t)
         {
             var period = t.Pattern is not null ? ScheduleEditor.Describe(t.Pattern) : t.Monthly ? L.T("Monthly") : L.T("Once");
-            var row = Stack(Text($"{Name(t.From)} → {Name(t.To)}", 17, bold: true), Text($"{L.Money(t.Amount)} · {period}", 18),
+            var heading = AccountPresentation.Names(Profile,[t.From,t.To]," → ",17,true);
+            var row = Stack(heading, Text($"{L.Money(t.Amount)} · {period}", 18),
                 Text(L.Date(t.First) + (t.Until is DateOnly end ? " – " + L.Date(end) : ""), 14, Muted));
             if (t.ArchivedOn is DateOnly stop) row.Add(Text(L.F($"Archived on {L.Date(stop)}"), 14, Muted));
             var owner = AccountData.UserId;
@@ -110,18 +134,20 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                 detail.SetSurface(Scroll(body)); return;
             }
             var name = main?.Name ?? fund!.Name;
-            var look = main?.Appearance ?? fund?.Appearance ?? AccountPresentation.Default(main is not null, fund?.Investment == true);
+            var look = AccountPresentation.Look(Profile,id);
             detail.Title = name;
             if (fund?.Investment == true)
             {
                 portfolio.ForAccount(detail, body, fund, Render);
+                body.Add(SharingView.Control(detail,id));
                 body.Add(Button(L.T("Edit account"), () => EditAccount(fund, detail)));
                 detail.SetSurface(Scroll(body)); return;
             }
             var caption = Text(L.T("Current balance"), 17, bold: true);
             var header = new Grid { ColumnDefinitions = { new(36), new(GridLength.Star) }, ColumnSpacing = 8 };
             header.Add(new Image { Source = AccountPresentation.Icon(look), WidthRequest = 30, HeightRequest = 30 });
-            caption.VerticalOptions = LayoutOptions.Center; header.Add(caption, 1);
+            caption.VerticalOptions = LayoutOptions.Center;
+            header.Add(AccountPresentation.WithGroup(caption,AccountPresentation.Tint(look),AccountPresentation.Shared(id)), 1);
             var content = Stack(header);
             var statement = main is null ? null : MainAccountStatement.Build(Profile, FinanceWorkspaceService.Instance.Transactions,
                 PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements, today);
@@ -130,7 +156,8 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                 : FundBalances.Value(Profile, fund!, today, FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements);
             if (balance is decimal amount)
             {
-                var value = Text(L.Money(amount), 32, AccountPresentation.Tint(look), true);
+                var adjustment = Community.Current.Owned(id)?.Adjustment ?? 0;
+                var value = Text(L.Money(amount + adjustment), 32, AccountPresentation.Tint(look), true);
                 value.AutomationId = "capital-current-balance";
                 var openActivity = new TapGestureRecognizer();
                 openActivity.Tapped += async (_, _) => await AccountStatementView.Open(detail, id);
@@ -150,6 +177,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
                     LineItem("Deposits received", statement.Income);
                     LineItem("Paid expenses", -statement.Spending);
                     LineItem("Net transfer effect", -statement.NetTransfersOut);
+                    if (adjustment != 0) LineItem("Shared entries",adjustment);
                     details.IsVisible = false;
                     var toggle = Button(L.T("Show calculation"));
                     toggle.Clicked += (_, _) => {
@@ -162,6 +190,7 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             else content.Add(Text(L.F($"Tracking starts on {L.Date(main!.OpeningDate)}"), 14, Muted));
             body.Add(Card(content));
             body.Add(Button(L.T("Account activity"), () => AccountStatementView.Open(detail, id)));
+            body.Add(SharingView.Control(detail,id));
             if (main is not null || fund?.Spending == true) BudgetViews.ForAccount(detail, body, id, Render);
             body.Add(Button(L.T(main is null ? "Edit account" : "Edit main account"),
                 () => main is not null ? EditMainAccount(detail) : EditAccount(fund, detail)));
@@ -239,10 +268,10 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
         var kind = new Picker { ItemsSource = kinds.Select(L.T).ToArray(), SelectedIndex = account?.Spending == true ? 2 : account?.Investment == true ? 1 : 0 };
         var opening = Entry("0.00", Amount(account?.OpeningBalance ?? 0), true);
         opening.Keyboard = Keyboard.Text;
-        var chosenLook = account?.Appearance;
+        var chosenLook = account == null ? null : AccountPresentation.Look(Profile,account.Id);
         var chosenCategory = account?.CategoryId;
         int currentKind = kind.SelectedIndex;
-        AccountAppearance DefaultLook(int index) => AccountPresentation.Default(index >= 2, index == 1);
+        AccountAppearance DefaultLook(int index) => AccountPresentation.Suggest(Profile, AccountPresentation.Default(index >= 2, index == 1));
         CapitalCategory DefaultGroup(int index) => index >= 2 ? CapitalCategory.Everyday : index == 1 ? CapitalCategory.Investments : CapitalCategory.Savings;
         if (chosenCategory == DefaultGroup(currentKind).Id) chosenCategory = null;
         var style = new AccountAppearanceEditor(name, chosenLook ?? DefaultLook(currentKind));
@@ -354,6 +383,8 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
             await Close();
         });
         if (account is not null) form.Form.Add(Button(L.T("Delete account"), async () => {
+            if (Community.Current.HasSharingLink(account.Id))
+                throw new InvalidOperationException(L.T("Stop sharing this account before deleting it."));
             if (!await form.DisplayAlertAsync(L.T("Delete account"), account.Name, L.T("Delete"), L.T("Cancel"))) return;
             if (FinanceWorkspaceService.Instance.Transactions.Any(t => t.AccountId == account.Id) || RecurringExpenseStore.Current.Plans.Any(p => p.AccountId == account.Id)
                 || PaymentPlanService.Instance.Book.Plans.Any(p => p.AccountId == account.Id || p.Reserve?.AccountId == account.Id || p.SetAsides.Any(s => s.From == account.Id || s.To == account.Id))
@@ -369,7 +400,12 @@ internal sealed class FundAccountsView(ContentPage page, Action refresh)
     {
         var form = new FinanceFormPage(L.T(transfer is null ? "New transfer" : "Edit transfer"));
         Guid?[] ids = new Guid?[] { null }.Concat(Profile.FundAccounts.Select(a => (Guid?)a.Id)).ToArray();
-        Picker Choose(Guid? id) => new() { ItemsSource = ids.Select(Name).ToArray(), SelectedIndex = Array.IndexOf(ids, id), TextColor = Ink };
+        Picker Choose(Guid? id)
+        {
+            var picker = new Picker { ItemsSource = ids.Select(key => AccountPresentation.Name(Profile,key)).ToArray(), SelectedIndex = Array.IndexOf(ids, id) };
+            AccountPresentation.ColorPicker(picker,ids,Profile);
+            return picker;
+        }
         var from = Choose(transfer?.From); var to = Choose(transfer is null ? ids[1] : transfer.To);
         var money = Entry("0.00", transfer is null ? "" : Amount(transfer.Amount), true);
         var first = DateInput(transfer?.First ?? DateOnly.FromDateTime(DateTime.Today));

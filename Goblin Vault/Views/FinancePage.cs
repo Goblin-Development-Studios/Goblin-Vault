@@ -36,6 +36,7 @@ public class FinancePage : VaultPage
             SavingsGoalService.Instance.GoalsChanged += Changed;
             PaymentPlanService.Instance.Changed += Changed;
             RecurringExpenseStore.Current.Changed += Changed;
+            Community.Current.StatementsChanged += Changed;
         }
         private void Changed(object? sender, EventArgs args)
         {

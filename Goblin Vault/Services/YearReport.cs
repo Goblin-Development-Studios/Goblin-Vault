@@ -24,9 +24,10 @@ public sealed record YearReportRow(string Label, decimal?[] Values, bool IsTotal
 
 public sealed record WorksheetMonth(decimal Income, decimal Everyday, decimal Commitments)
 {
+    public decimal OpeningBalance { get; init; }
     public decimal Recurring { get; init; }
     public decimal TotalAllocated => Everyday + Recurring + Commitments;
-    public decimal Remaining => Income - TotalAllocated;
+    public decimal Remaining => OpeningBalance + Income - TotalAllocated;
 
     public decimal PendingIncome { get; init; }
     public decimal ConfirmedRemaining => Remaining - PendingIncome;
@@ -57,20 +58,33 @@ public static class YearReport
         var setAsides = book.Plans.SelectMany(p => p.SetAsides).Where(s => FundBalances.IsSpending(store.Profile, s.From)).ToLookup(s => ledger.MonthForDate(s.Date), s => s.Amount);
         var goals = GoalSetAsides(store, ledger, movements);
         var results = new Dictionary<DateOnly, WorksheetMonth>();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var current = SpendingPeriod.For(store.Profile, today).ReportMonth;
+        decimal Opening(DateOnly month)
+        {
+            if (month > current) return 0;
+            // The 15th belongs to its named month on both sides of the 16th cutoff.
+            var anchor = month == current ? today : month.AddDays(14);
+            var period = SpendingPeriod.For(store.Profile, anchor);
+            var through = period.End < today ? period.End : today;
+            if (period.ReportMonth != month || !store.Profile.CycleOn(through).IncludeMainBalance) return 0;
+            return MonthlySpendingMoney.MainOpening(store.Profile, transactions, book, movements ?? [], period.Start, through, true);
+        }
         for (var month = start; month < end; month = month.AddMonths(1))
         {
+            var opening = Opening(month);
             var entries = byMonth[month];
             var amounts = store.ForMonth(month);
             var bills = payments[month].Sum(b => b.Unfunded) + entries.Where(t => t.IsPlannedPayment && !paidIds.Contains(t.Id)).Sum(t => t.AmountChf);
             var transfers = transfersByPeriod[month].Sum();
             var saving = Math.Max(amounts.GoalSaving, goals[month].Sum());
             var commitments = costs[month].Sum(i => i.Entry.Amount) + bills + saving + transfers + setAsides[month].Sum();
-            if (bills != 0 || transfers != 0 || setAsides[month].Any() || saving != 0 || entries.Any()
+            if (opening != 0 || bills != 0 || transfers != 0 || setAsides[month].Any() || saving != 0 || entries.Any()
                 || income[month].Any() || moneyIn[month].Any() || costs[month].Any()
                 || payments[month].Any() || repeats[month].Any())
                 results[month] = new(income[month].Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[month].Sum(p => p.Amount),
                     entries.Where(t => !t.IsPlannedPayment).Sum(t => t.AmountChf) - repeats[month].Where(p => p.ExpenseId != null).Sum(p => p.Amount), commitments) {
-                        Recurring = repeats[month].Sum(p => p.Amount),
+                        OpeningBalance = opening, Recurring = repeats[month].Sum(p => p.Amount),
                         PendingIncome = income[month].Where(i => i.Deposit == null).Sum(i => i.Entry.Amount) };
         }
         return results;
@@ -118,8 +132,13 @@ public static class YearReport
             }
         }
         var moneyIn = store.Profile.IncomingPayments.Where(p => FundBalances.IsSpending(store.Profile, p.AccountId)).ToLookup(p => ledger.MonthForDate(p.Date));
-        if (months.Any(m => moneyIn[m].Any()))
-            Add("Money received", m => moneyIn[m].Any() ? moneyIn[m].Sum(p => p.Amount) : null, builtIn: true);
+        foreach (var earnings in new[] { true, false })
+        {
+            var totals = moneyIn.Where(group => group.Any(p => p.IsEarnings == earnings))
+                .ToDictionary(group => group.Key, group => group.Where(p => p.IsEarnings == earnings).Sum(p => p.Amount));
+            if (months.Any(totals.ContainsKey))
+                Add(earnings ? "Earnings" : "Money received", m => totals.TryGetValue(m, out var value) ? value : null, builtIn: true);
+        }
         decimal Income(DateOnly m) => incomes.Where(i => i.Period == m).Sum(i => i.Deposit?.Amount ?? i.Entry.Amount) + moneyIn[m].Sum(p => p.Amount);
         Add("Total income", m => Income(m), true);
         foreach (var subscriptions in new[] { false, true })

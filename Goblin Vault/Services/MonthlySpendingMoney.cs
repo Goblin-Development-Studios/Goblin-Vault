@@ -8,8 +8,10 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
 {
     // FixedCosts includes subscriptions for callers that budget all invoices together.
     public decimal Subscriptions { get; init; }
+    public decimal OpeningCredit { get; init; }
     public decimal MoneyIn { get; init; }
-    public decimal Left => Received + MoneyIn - OpeningOverdraft - Everyday - FixedCosts - Bills - BillReserve - GoalSaving - Transfers - PlannedPurchases;
+    public decimal OneOffEarnings { get; init; }
+    public decimal Left => OpeningCredit + Received + MoneyIn - OpeningOverdraft - Everyday - FixedCosts - Bills - BillReserve - GoalSaving - Transfers - PlannedPurchases;
 
     public decimal ProjectedLeft(SpendingPeriod period, DateOnly today)
     {
@@ -76,31 +78,13 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
         var saved = movements.Where(m => m.TransactionId is null && FundBalances.IsSpending(profile, m.FromAccount) && m.Date >= first && m.Date <= today).Sum(m => m.AmountChf);
         var outgoing = profile.FundTransfers.Where(t => FundBalances.SpendingDirection(profile, t) == 1).Sum(t =>
             t.Amount * (t.CountThrough(period.End) - (first == DateOnly.MinValue ? 0 : t.CountThrough(first.AddDays(-1)))));
-        // A return can offset this month's transfers, but withdrawing old capital is not income.
+        // Balance-based plans can also spend a withdrawal from savings once it arrives.
+        // It is a transfer, so it never inflates earnings.
         var returned = profile.FundTransfers.Where(t => FundBalances.SpendingDirection(profile, t) == -1).Sum(t =>
             t.Amount * (t.CountThrough(today) - (first == DateOnly.MinValue ? 0 : t.CountThrough(first.AddDays(-1)))));
 
-        decimal opening = 0;
-        if (profile.MainAccount is { } account && account.OpeningDate <= today)
-        {
-            if (account.OpeningDate < first)
-            {
-                opening = MainAccountStatement.Build(profile, expenses, bills, movements, first.AddDays(-1))!.Balance;
-            }
-            // A closing statement first supplied inside this period establishes capital from that
-            // date. Earlier bank activity may be missing, so it cannot establish a starting debt.
-            else if (!account.IsClosingBalance)
-            {
-                opening = account.OpeningBalance;
-                if (account.OpeningDate > first)
-                {
-                    // A mid-month bank opening already includes posted activity before that date.
-                    // Reconstruct the month's opening so those entries are counted exactly once.
-                    var fromMonthStart = profile with { MainAccount = account with { OpeningDate = first, OpeningBalance = 0 } };
-                    opening -= MainAccountStatement.Build(fromMonthStart, expenses, bills, movements, account.OpeningDate.AddDays(-1))!.Balance;
-                }
-            }
-        }
+        var includeBalance = profile.CycleOn(today) is { SalaryId: null, IncludeMainBalance: true };
+        var opening = MainOpening(profile, expenses, bills, movements, first, today, includeBalance);
         var spendingRows = monthRows.Where(t => FundBalances.UsesPeriodMoney(profile, t.AccountId)).ToArray();
         var spendingBills = bills.ForPeriodMoney(profile, expenses);
         var everyday = spendingRows.Where(t => t.ReviewStatus == ReviewStatus.Approved && !t.IsPlannedPayment)
@@ -114,11 +98,30 @@ public sealed record MonthlySpendingMoney(decimal Received, decimal OpeningOverd
         var movedToReserves = bills.Plans.SelectMany(p => p.SetAsides)
             .Where(s => s.Date >= first && s.Date <= today && FundBalances.IsSpending(profile, s.From)).Sum(s => s.Amount);
         var costs = period.FixedCosts(profile).Where(r => FundBalances.IsSpending(profile, r.Cost.AccountId)).ToArray();
+        var incoming = profile.IncomingPayments.Where(p => p.Date >= first && p.Date <= today && FundBalances.IsSpending(profile, p.AccountId)).ToArray();
         return new(received, Math.Max(0, -opening), everyday, costs.Sum(r => r.Cost.Amount),
             BillBudget(spendingBills, period, spendingRows), movedToReserves + PaydayPlanning.SetAsideForPeriod(spendingBills, profile, period, today),
-            Math.Max(planned.GoalSaving, saved), Math.Max(0, outgoing - returned), reserved) {
+            Math.Max(planned.GoalSaving, saved), includeBalance ? outgoing - returned : Math.Max(0, outgoing - returned), reserved) {
             Subscriptions = costs.Where(r => r.Cost.IsSubscription).Sum(r => r.Cost.Amount),
-            MoneyIn = profile.IncomingPayments.Where(p => p.Date >= first && p.Date <= today && FundBalances.IsSpending(profile, p.AccountId)).Sum(p => Track(p.Date, p.Amount))
+            OpeningCredit = includeBalance ? Math.Max(0, opening) : 0,
+            OneOffEarnings = incoming.Where(p => p.IsEarnings).Sum(p => p.Amount),
+            MoneyIn = incoming.Sum(p => Track(p.Date, p.Amount))
         };
+    }
+
+    internal static decimal MainOpening(FinanceProfile profile, IEnumerable<Transaction> expenses, PaymentBook bills,
+        IEnumerable<SavingsGoalMovement> movements, DateOnly first, DateOnly today, bool includeBalance)
+    {
+        if (profile.MainAccount is not { } account || account.OpeningDate > today) return 0;
+        if (account.OpeningDate < first)
+            return MainAccountStatement.Build(profile, expenses, bills, movements, first.AddDays(-1))!.Balance;
+        // A closing statement includes its own day's postings. Back out recorded
+        // Main activity through the snapshot before adding period income and expenses.
+        // The standard plan still ignores a mid-period closing.
+        if (account.IsClosingBalance && !includeBalance) return 0;
+        if (account.OpeningDate == first && !account.IsClosingBalance) return account.OpeningBalance;
+        var through = account.IsClosingBalance ? account.OpeningDate : account.OpeningDate.AddDays(-1);
+        var fromStart = profile with { MainAccount = account with { OpeningDate = first, OpeningBalance = 0, IsClosingBalance = false } };
+        return account.OpeningBalance - MainAccountStatement.Build(fromStart, expenses, bills, movements, through)!.Balance;
     }
 }

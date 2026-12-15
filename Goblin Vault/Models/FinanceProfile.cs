@@ -45,11 +45,28 @@ public sealed record SpendingPreferences
 }
 
 public sealed record PastSpendingCycle(DateOnly Until, SpendingCycleSettings Settings);
-public sealed record SpendingCycleSettings(int StartDay = 1, Guid? SalaryId = null);
+public enum IncomePattern { Monthly, WeeklyOrFortnightly, Irregular, Mixed, None }
+public sealed record SpendingCycleSettings(int StartDay = 1, Guid? SalaryId = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IncomePattern? Pattern { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IncludeMainBalance { get; init; }
+
+    public static SpendingCycleSettings ForIncome(IncomePattern pattern) => new() {
+        Pattern = pattern,
+        IncludeMainBalance = pattern is IncomePattern.WeeklyOrFortnightly or IncomePattern.Irregular or IncomePattern.None
+    };
+}
 public sealed record SavedShop(string Id, string Name);
 public enum MoneyInKind { Repayment, Gift, Other }
 public sealed record IncomingPayment(Guid Id, Guid? AccountId, DateOnly Date, decimal Amount, MoneyInKind Kind, string Note, Guid? ExpenseId = null)
 {
+    // Older clients validate the enum. They can still post these as Other.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsEarnings { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Reason => IsEarnings ? "Earnings" : Kind.ToString();
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ShareId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -99,6 +116,9 @@ public sealed record FinanceProfile
     public MainBankAccount? MainAccount { get; init; }
     public List<CapitalCategory> AccountCategories { get; init; } = [];
     public List<FundAccount> FundAccounts { get; init; } = [];
+    // Each participant can style a joined account independently in their private vault.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<SharedAccountStyle>? SharedAccountStyles { get; init; }
     public List<PhysicalAsset> PhysicalAssets { get; init; } = [];
     public List<PeriodBudget> Budgets { get; init; } = [];
     public List<HoldingSale> HoldingSales { get; init; } = [];

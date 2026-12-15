@@ -51,13 +51,17 @@ public sealed partial class OverviewPage : FinancePage
             var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
             row.Add(Text(L.T(name), 15, Colors.White));
             var value = Text(Money(amount), 15, Colors.White, true);
-            row.Add(name == "Confirmed income" ? IncomeVisibility.Protect(value) : value, 1);
+            row.Add(name is "Confirmed income" or "Earnings" or "Main account opening balance" ? IncomeVisibility.Protect(value) : value, 1);
             breakdown.Add(row);
         }
-        var carryoverHelp = L.T(period.Calendar ? "Money carried over from earlier months stays in Capital. An opening overdraft reduces what you can spend this month."
+        var carryoverHelp = L.T(profile.Profile.CycleOn(today).IncludeMainBalance
+            ? "Home includes your main account balance at the start of this period. It counts new deposits, spending and commitments once. The opening balance does not count as income."
+            : period.Calendar ? "Money carried over from earlier months stays in Capital. An opening overdraft reduces what you can spend this month."
             : "An opening overdraft reduces spending money. A positive opening balance stays in Capital.");
-        Line("Confirmed income", money.Received);
-        if (money.MoneyIn > 0) Line("Money received", money.MoneyIn);
+        if (money.OpeningCredit > 0) Line("Main account opening balance", money.OpeningCredit);
+        if (money.Received > 0 || !profile.Profile.CycleOn(today).IncludeMainBalance) Line("Confirmed income", money.Received);
+        if (money.OneOffEarnings > 0) Line("Earnings", money.OneOffEarnings);
+        if (money.MoneyIn > money.OneOffEarnings) Line("Money received", money.MoneyIn - money.OneOffEarnings);
         if (money.OpeningOverdraft > 0) Line("Opening overdraft", -money.OpeningOverdraft);
         Line("Fixed costs", -(money.FixedCosts - money.Subscriptions));
         if (money.Subscriptions > 0) Line("Subscriptions", -money.Subscriptions);
@@ -67,6 +71,7 @@ public sealed partial class OverviewPage : FinancePage
         if (money.BillReserve > 0) Line("Save for future bills", -money.BillReserve);
         if (money.GoalSaving > 0) Line("Savings", -money.GoalSaving);
         if (money.Transfers > 0) Line("Transfers from spending", -money.Transfers);
+        if (money.Transfers < 0) Line("Transfers into spending", -money.Transfers);
         breakdown.IsVisible = _breakdownOpen;
         var toggle = Button(L.T(_breakdownOpen ? "Hide calculation" : "Show calculation"), () => {
             _breakdownOpen = !_breakdownOpen;

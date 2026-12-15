@@ -13,6 +13,7 @@ public sealed class PaymentsPage : FinancePage
     private int _historyCount = 12;
     private int _view;
     private int _year = DateTime.Today.Year;
+    private static Color AccountTint(Guid? id) => AccountPresentation.Tint(AccountPresentation.Look(PersonalFinances.Instance.Profile,id));
     public PaymentsPage() { Prepare(this, L.T("Plans")); RefreshWithAccount(this, Render); }
     protected override void OnAppearing() { base.OnAppearing(); RenderIfChanged(Render); }
     private void Render()
@@ -67,10 +68,11 @@ public sealed class PaymentsPage : FinancePage
             }, true));
             if (p.Funded < p.AmountChf || p.SetAsides.Any(s => s.Cycle == p.FundingCycle))
                 actions.Add(Button(L.T("Set money aside"), () => SetAside(this, p, Render)));
-            body.Add(Card(Text(p.Name, 20, bold: true), Text($"{Money(p.AmountChf)} · {PaymentPlanningUi.Due(p)} · {status}", 15),
+            var reserveTint = AccountTint(p.Reserve == null ? p.AccountId : p.Reserve.AccountId);
+            body.Add(Card(Text(p.Name, 20, AccountTint(p.AccountId), true), Text($"{Money(p.AmountChf)} · {PaymentPlanningUi.Due(p)} · {status}", 15),
                 Text(L.F($"{Money(p.Funded)} saved · {Money(Math.Max(0, p.AmountChf - p.Funded))} remaining")
-                    + (p.Reserve == null ? "" : " · " + AccountName(p.Reserve.AccountId)), 14, Muted),
-                new ProgressBar { Progress = (double)Math.Clamp(p.Funded / p.AmountChf, 0, 1), ProgressColor = Green },
+                    + (p.Reserve == null ? "" : " · " + AccountName(p.Reserve.AccountId)), 14, reserveTint),
+                new ProgressBar { Progress = (double)Math.Clamp(p.Funded / p.AmountChf, 0, 1), ProgressColor = reserveTint },
                 PaymentPlanningUi.Advice(p, today, this), actions));
         }
         if (!_service.Book.Plans.Any(p => !p.IsFinished)) body.Add(Card(Text(L.T("No upcoming bills yet"), 20, bold: true), Text(L.T("Start with one payment: its amount, next due date and how often it repeats."), 14, Muted)));
@@ -111,9 +113,10 @@ public sealed class PaymentsPage : FinancePage
         if (_service.Book.History.Count == 0) body.Add(Text(L.T("No paid bills yet."), 15, Muted));
         foreach (var paid in _service.Book.Posted(FinanceWorkspaceService.Instance.Transactions).OrderByDescending(p => p.PaidDate).Take(_historyCount))
         {
-            var history = Stack(Text(L.F($"Paid · {paid.Name} · {Money(paid.AmountChf)}"), 15, bold: true), Text(L.Date(paid.PaidDate), 13, Muted));
+            var source = paid.Reserve != null && paid.FromSavingsChf == paid.AmountChf ? paid.Reserve.AccountId : paid.AccountId;
+            var history = Stack(Text(L.F($"Paid · {paid.Name} · {Money(paid.AmountChf)}"), 15, AccountTint(source), true), Text(L.Date(paid.PaidDate), 13, Muted));
             if (paid.Reserve is { } reserve && paid.FromSavingsChf > 0)
-                history.Add(Text($"{AccountName(reserve.AccountId)} · {Money(paid.FromSavingsChf)}", 14, Muted));
+                history.Add(Text($"{AccountName(reserve.AccountId)} · {Money(paid.FromSavingsChf)}", 14, AccountTint(reserve.AccountId)));
             if (paid.Reserve == null || paid.FromSavingsChf < paid.AmountChf)
                 history.Add(Button(L.T("Change paying account"), () => MovePayment(paid)));
             history.Add(Button(L.T("Undo payment"), async () => {

@@ -38,7 +38,9 @@ public sealed class RecurringExpensesPage : FinancePage
             if (next is not DateOnly due) continue;
             var occurrence = new PurchaseOccurrence(plan, due);
             var products = string.Join(" · ", plan.Items.Select(i => i.ProductName));
-            var details = Stack(Text(products.Length > 0 ? products : plan.Merchant, 18, bold: true));
+            var tint = AccountPresentation.Tint(AccountPresentation.Look(PersonalFinances.Instance.Profile,plan.AccountId));
+            var details = Stack(AccountPresentation.WithGroup(Text(products.Length > 0 ? products : plan.Merchant,18,tint,true),
+                tint,AccountPresentation.Shared(plan.AccountId)));
             if (products.Length > 0) details.Add(Text(plan.Merchant, 14, Muted));
             details.Add(Text(L.F($"{ScheduleEditor.Describe(plan.Pattern ?? new(plan.Frequency))} · estimated {L.Money(plan.AmountChf)}"), 15));
             details.Add(Text(L.F($"Next purchase on {L.Date(due)}"), 15));

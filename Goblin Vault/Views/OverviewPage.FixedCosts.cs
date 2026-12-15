@@ -12,7 +12,7 @@ public sealed partial class OverviewPage
     private DateOnly _fixedCostsPeriodStart;
 
     private sealed record FixedCostRow(string Name, decimal Amount, DateOnly? Due, bool Paid, string Detail,
-        Guid Id, DateOnly Month, bool ManagedInPayments = false);
+        Guid Id, DateOnly Month, Guid? AccountId, bool ManagedInPayments = false);
 
     private View FixedCostsCard(FinanceProfileStore store, PaymentBook payments, SpendingPeriod period, DateOnly today,
         IReadOnlyDictionary<Guid, RecurringRevision>? activeSubscriptions = null)
@@ -42,7 +42,7 @@ public sealed partial class OverviewPage
             if (item.IsAdjusted) detail += " · " + L.T("Adjusted invoice amount");
             if (item.AccountId is Guid source && store.Profile.FundAccounts.FirstOrDefault(a => a.Id == source) is { } payingAccount)
                 detail += " · " + payingAccount.Name;
-            costs.Add(new(item.Name, item.Amount, due, paid != null, detail, item.ItemId, month));
+            costs.Add(new(item.Name, item.Amount, due, paid != null, detail, item.ItemId, month,item.AccountId));
         }
         // Older monthly payment plans still use Payments for editing and recording payments.
         foreach (var (plan, due, receipt) in period.MonthlyBills(payments).Where(_ => !subscriptions))
@@ -53,7 +53,8 @@ public sealed partial class OverviewPage
                 carried += plan.AmountChf;
                 detail += " · " + L.T("Carried forward");
             }
-            costs.Add(new(receipt?.Name ?? plan.Name, receipt?.AmountChf ?? plan.AmountChf, due, receipt != null, detail, plan.Id, SpendingPeriod.MonthOf(due), ManagedInPayments: true));
+            costs.Add(new(receipt?.Name ?? plan.Name, receipt?.AmountChf ?? plan.AmountChf, due, receipt != null, detail, plan.Id, SpendingPeriod.MonthOf(due),
+                receipt == null ? plan.AccountId : receipt.AccountId, ManagedInPayments: true));
         }
         // A pay period can cover two instalments of the same subscription. Keep each
         // month's edit target while giving the subscription one place in the checklist.
@@ -101,7 +102,8 @@ public sealed partial class OverviewPage
                     else
                     {
                         var price = revision.Billing?.AnnualMonth != null ? L.F($"{L.Money(revision.AmountChf)} / year") : L.F($"{L.Money(revision.AmountChf)} / month");
-                        entry.Add(Text($"{MonthlyFixedCosts.DisplayName(revision)} · {price}", 15, bold: true));
+                        entry.Add(Text($"{MonthlyFixedCosts.DisplayName(revision)} · {price}", 15,
+                            AccountPresentation.Tint(AccountPresentation.Look(store.Profile,revision.AccountId)),true));
                         if (renewal != null) entry.Add(SubscriptionViews.RenewalLabel(renewal));
                     }
                     table.Add(entry);
@@ -192,6 +194,7 @@ public sealed partial class OverviewPage
                 await Navigation.PushModalAsync(new NavigationPage(form));
             });
             title.HorizontalOptions = LayoutOptions.Start;
+            title.TextColor = AccountPresentation.Tint(AccountPresentation.Look(store.Profile,row.AccountId));
             title.BorderWidth = 0;
             title.BackgroundColor = Colors.Transparent;
             title.Padding = new Thickness(0, 4);

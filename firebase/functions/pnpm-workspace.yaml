@@ -1,0 +1,5 @@
+# Neither the Firebase web client configuration nor protobufjs's version warning
+# is needed by these server functions. Keep both postinstall scripts disabled.
+allowBuilds:
+  '@firebase/util': false
+  protobufjs: false

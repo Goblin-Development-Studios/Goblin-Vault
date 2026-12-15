@@ -19,6 +19,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("regional-settings", typeof(Views.RegionalSettingsPage));
         Routing.RegisterRoute("categories", typeof(Views.CategoriesPage));
         Routing.RegisterRoute("account", typeof(Views.AccountPage));
+        Routing.RegisterRoute("notifications", typeof(Views.NotificationSettingsPage));
     }
 
     public async Task OpenSectionAsync(string route)

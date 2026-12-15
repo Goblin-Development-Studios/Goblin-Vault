@@ -1,3 +1,4 @@
+using Goblin_Vault.Models;
 using Goblin_Vault.Services;
 using static Goblin_Vault.Views.FinanceUi;
 
@@ -8,22 +9,22 @@ internal sealed record GuideStep(string Title, string Prompt, Func<VaultPage> Pa
 internal sealed class GettingStartedPage : VaultPage
 {
     private static readonly GuideStep[] Steps = [
-        new("Your main account", "Capital shows each account’s balance beside its name. Open your main account and tap Account activity to see each entry. Check against my bank compares the balance with your statement.", () => new CapitalPage(), "capital-main-account"),
+        new("Your main account", "Edit an account in Capital to choose its color and icon. Follow that color in the chart, Activity and expenses. Open Account activity to check entries against your bank statement.", () => new CapitalPage(), "capital-main-account"),
         new("What can I spend?", "The line shows your remaining spending money. Tap it to check a day. The forecast shows what you’d have left at the end of the period if you keep spending at this pace. A negative amount means a shortfall.", () => new OverviewPage(), "home-calculation", "home-spending-card",
             "Home is waiting for your first salary deposit. Once you confirm it, this card shows what you can spend."),
-        new("Set up your income", "Add your usual salary and expected payday. If one paycheque is different, adjust that month on Home.", () => new IncomeSettingsPage(), "add-usual-income"),
-        new("Choose when your month starts", "Open Spending period from the Settings gear. Choose calendar months, a fixed day or confirmed payday. Apply from sets the first date affected by the change.", () => new SpendingPeriodPage(), "cycle-mode"),
+        new("Set up your income", "Add your monthly pay and usual payday. Leave the day blank to use your first confirmed payday for salary periods. Skip this step if you have no monthly pay.", () => new IncomeSettingsPage(), "add-usual-income"),
+        new("Choose when your month starts", "Choose calendar months, a fixed day or a confirmed salary. For irregular pay, try calendar months with the main account balance included. Apply from sets the first date affected.", () => new SpendingPeriodPage(), "cycle-mode"),
         new("Add monthly costs", "Under Plans → Fixed costs, choose the due month. Turn on previous-month billing if the invoice covers the month before.", () => new PlannedCostsPage(), "add-usual-cost"),
         new("Track a subscription", "Add monthly or yearly subscriptions in Plans. Use Move an existing fixed cost to keep its history. Home shows five active subscriptions at a time. Tap Load more for the rest.", () => new SubscriptionsPage(), "add-subscription"),
         new("Review your bills", "Home shows this period’s bills and any earlier unpaid ones. Open Other months to edit each invoice separately.", () => new OverviewPage(), "fixed-cost-months-*", "manage-fixed-costs",
             "To record an early payment, open Manage fixed costs, choose Pay a bill by due month and enter the actual payment date."),
-        new("When your salary arrives", "Open the deposit to check its amount and bank date. Confirm it once the money arrives.", () => new OverviewPage(), "income-deposit-*", "income-deposits-title",
-            "This is where you confirm a deposit. Once you add an income for this month, its confirmation button appears here."),
+        new("When your salary arrives", "Choose the payroll month and enter the amount and bank date. If your salary starts a period, check the month it funds before confirming.", () => new OverviewPage(), "income-deposit-*", "income-deposits-title",
+            "Monthly pay appears here once set up. For occasional jobs, use Add money received → Earnings on Home."),
         new("Log a purchase", "Tap Add expense. Choose the paying account and a category for each item. Use Product group to compare similar items while keeping their receipt names and prices.", () => new OverviewPage(), "home-add-expense"),
         new("Activity", "Activity opens on the same period as Home. Use the arrows to move between periods or tap the month to switch to calendar months. Filters lets you set From and Until. Clear filters returns to the current period.", () => new ActivityPage(), "activity-range"),
         new("Find a transaction", "Use the tabs above the chart to switch views. Scroll them sideways if needed. Search or filter below the chart to see matching cash flow.", () => new ActivityPage(), "activity-filters"),
         new("Explore spending by category", "In Analytics → Spending, tap a slice to see its purchases. Switch between categories and shops, or group similar products below the chart.", () => new ProductSpendingPage(), "expense-category-chart"),
-        new("Money received", "Choose the receiving account and link a repayment to the original purchase. Both bank dates stay in your activity and the purchase shows your share.", () => new OverviewPage(), "home-money-received"),
+        new("Money received", "Choose Earnings for each job or separate bonus. Enter the account, amount and date. This keeps the same period open. For a repayment, link the original purchase.", () => new OverviewPage(), "home-money-received"),
         new("Owed to me", "Under Activity → Owed to me, add each person’s share or link it from a purchase. Record repayments as they arrive.", () => new SharesPage(), "add-owed-share"),
         new("Scan a receipt", "Check products, fees and rounding against the total paid. For deliveries, enter service and delivery fees separately. Under Settings → Account you can share scanner feedback and see weekly correction rates.", () => new OverviewPage(), "home-scan-receipt"),
         new("Plan a repeat purchase", "Under Plans → Repeats, add a purchase and choose Custom to repeat it on specific weekdays. When it comes due, confirm the amount you paid.", () => new RecurringExpensesPage(), "add-recurring-expense"),
@@ -35,7 +36,13 @@ internal sealed class GettingStartedPage : VaultPage
             "After you add an investment account, open it to refresh prices. Tap a holding to explore its price history."),
         new("Physical assets", "Use Capital → Assets to record cash, metals or a collectible. Enter its value, or weigh a precious metal and use its spot price.", () => new AssetsPage(), "capital-add-physical-asset"),
         new("Refresh total capital", "Tap Refresh beside Total capital to update investment prices and metals valued at spot. Cash and manually valued assets use your saved amounts. Tap a slice below to open its account or asset.", () => new CapitalPage(), "capital-refresh"),
-        new("Set a spending budget", "Open an everyday account in Capital and add a period budget. Choose its categories and limit. Use Allocated to see how you split your budgets and Spent to see where your purchases went. Home shows what is left.", () => new CapitalPage(), "guide-everyday-account")
+        new("Set a spending budget", "Open an everyday account in Capital and add a period budget. Choose its categories and limit. Use Allocated to see how you split your budgets and Spent to see where your purchases went. Home shows what is left.", () => new CapitalPage(), "guide-everyday-account"),
+#if WINDOWS
+        new("PC approval", "On Windows, send your PC approval code to the beta organizer once per device and account. Personal vaults work without approval.", () => new AccountPage(), "copy-pc-approval"),
+#endif
+        new("Share account", "Copy your Vault ID in Settings → Account. In Capital, choose Share account and paste the other tester’s ID. Once accepted, a small group icon marks the account. Both can edit entries. Choose Account appearance on a joined account to set your own color and icon.", () => new AccountPage(), "account-public-id"),
+        new("Notifications", "Tap the bell to preview messages. Filter by type or search, then open a message for the full text, pictures or invitation. Mark all as read applies to the whole inbox.", () => new OverviewPage(), "inbox-bell"),
+        new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites")
     ];
 
     private readonly Page _owner;
@@ -54,7 +61,17 @@ internal sealed class GettingStartedPage : VaultPage
         var introduction = L.T("Tap the highlighted control to try it. You can scroll, open a form and cancel or save it. Choose Skip step to move on.");
         var intro = BalanceCard(mascot, title, Text(introduction, 16, Colors.White));
         body.Add(intro);
-        var start = Button(L.T("Start walkthrough"), () => { _tour = new[] { "home-add-expense", "capital-main-account", "home-calculation" }.Select(id => Steps.First(s => s.Target == id)).ToArray(); return Show(0); }, true);
+        var start = Button(L.T("Start walkthrough"), () => {
+            var pattern = PersonalFinances.Instance.Profile.SpendingCycle.Pattern;
+            var targets = new List<string>();
+            if (pattern is IncomePattern.Monthly or IncomePattern.Mixed)
+                targets.AddRange(["add-usual-income", "cycle-mode", "income-deposit-*"]);
+            if (pattern is IncomePattern.WeeklyOrFortnightly or IncomePattern.Irregular or IncomePattern.Mixed)
+                targets.Add("home-money-received");
+            targets.AddRange(["home-add-expense", "capital-main-account", "home-calculation"]);
+            _tour = targets.Select(id => Steps.First(s => s.Target == id)).ToArray();
+            return Show(0);
+        }, true);
         start.AutomationId = "guide-start";
         body.Add(start);
         body.Add(Text(L.T("Jump to a topic"), 17, bold: true));
@@ -63,6 +80,11 @@ internal sealed class GettingStartedPage : VaultPage
         Topic("Activity and analytics", AppIcons.Year, "activity-range");
         Topic("Planning ahead", AppIcons.Month, "add-upcoming-payment");
         Topic("Capital and investments", AppIcons.Bank, "capital-main-account");
+#if WINDOWS
+        Topic("Sharing and notifications", AppIcons.Bell, "copy-pc-approval");
+#else
+        Topic("Sharing and notifications", AppIcons.Bell, "account-public-id");
+#endif
         body.Add(Button(L.T("Skip guide"), Close));
         SetSurface(Scroll(body));
 
@@ -103,10 +125,12 @@ internal sealed class GettingStartedPage : VaultPage
         {
             var step = _tour[index];
             var page = step.Page();
+            Func<Task> next = index + 1 == _tour.Length ? Close : () => Show(index + 1);
+            if (page is SpendingPeriodPage period) period.ContinueGuide = next;
             var screen = page.Content!;
             page.Content = null;
             page.Content = new GuideSpotlight(page, screen, step, index, _tour.Length,
-                () => Navigation.PopAsync(false), index + 1 == _tour.Length ? Close : () => Show(index + 1), Close);
+                () => Navigation.PopAsync(false), next, Close);
             await Navigation.PushAsync(page, false);
         }
         finally { _navigating = false; }

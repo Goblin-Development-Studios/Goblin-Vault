@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.27 · Android beta · 15 December 2026
+
+- **Shared accounts** are available to the seven approved beta testers. Copy your Vault ID from Settings → Account. In Capital, invite one person to an account. Once they accept, both of you can add, edit and delete shared entries.
+- **Account colours** follow each account through Capital, Activity, expenses and bills. A small group symbol marks accepted shares alongside your own account icon. Both people can choose their own colours and icons.
+- **Notifications** now have an inbox under the bell. Open an invitation, see shared activity or read an illustrated update. Choose which alerts reach each device under Settings → Notifications.
+- **Flexible income** supports irregular earnings, mixed income and months without pay. Record a separate bonus as earnings or confirm the full amount of a combined salary deposit. Early paydays now keep the correct period across the new year.
+- **Sync** checks less often when idle. After you edit a shared account, the app reuses the confirmed change when the server version matches, saving a second download of the statement.
+
 ## 0.9.26 · Android beta · 11 December 2026
 
 - **Home forecast** estimates how much spending money you’ll have left at the end of the period. A negative amount shows the projected shortfall.

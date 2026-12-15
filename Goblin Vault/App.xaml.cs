@@ -11,6 +11,10 @@ public partial class App : Application
         ReceiptLineParser.Models = receiptModels;
         var language = Preferences.Get("welcome.language", "en");
         L.Apply(new Models.RegionalPreferences { Language = language is "de" or "it" ? language : "en" });
+#if WINDOWS
+        // A notification click can launch the app before the vault is unlocked.
+        if (Community.Categories.Any(Community.Allowed)) DesktopAlerts.Initialize();
+#endif
     }
     protected override Window CreateWindow(IActivationState? activationState)
     {
@@ -99,7 +103,7 @@ public partial class App : Application
         AccountWorkspace.Open(window, PersonalFinances.Instance, () => SignOutAsync(window),
             synced ? null : () => OpenAccountAsync(window));
         sync.Changed += async (_, _) => {
-            if (AccountSync.Current != sync || window.Page is not (AppShell or MainBankAccountPage)) return;
+            if (AccountSync.Current != sync || window.Page is not (AppShell or MainBankAccountPage or IncomeSetupPage)) return;
             if (!auth.IsSignedIn) await SignOutAsync(window);
             else if (sync.ReopenAfterReset)
             {
@@ -108,9 +112,11 @@ public partial class App : Application
             }
         };
         sync.Start(Dispatcher);
+        Community.Current.Start(sync);
     }
     public async Task SignOutAsync(Window window)
     {
+        await Community.Current.SignOutAsync();
         if (AccountSync.Current is { } sync) await sync.StopAsync();
         ReceiptLineParser.SharedTotal = null;
         FirebaseAuthService.Instance.SignOut(); AccountData.Select("");

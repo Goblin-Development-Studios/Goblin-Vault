@@ -21,15 +21,21 @@ public static class PaydayPlanning
     public static IEnumerable<ExpectedIncome> Income(FinanceProfile profile, DateOnly from, DateOnly through)
     {
         if (through < from) yield break;
+        var confirmed = profile.IncomeReceipts.Select(r => (r.ItemId, r.Month)).ToHashSet();
         var lastMonth = new DateOnly(through.Year, through.Month, 1);
         for (var month = new DateOnly(from.Year, from.Month, 1); ; month = month.AddMonths(1))
         {
             foreach (var income in MonthlyIncome.ForMonth(profile, month))
-                if (income is { ExpectedDay: int day, Amount: > 0 })
-                {
-                    var date = OnDay(month, day);
-                    if (date >= from && date <= through) yield return new ExpectedIncome(date, income.Name, income.Amount) { ItemId = income.ItemId };
-                }
+            {
+                // A confirmed early deposit cannot fund a second installment on its usual date.
+                if (income.Amount <= 0 || confirmed.Contains((income.ItemId, month))) continue;
+                var day = income.ExpectedDay;
+                if (profile.CycleOn(month).SalaryId == income.ItemId)
+                    day ??= SpendingPeriod.UsualPayday(profile, income.ItemId, month);
+                if (day == null) continue;
+                var date = OnDay(month, day.Value);
+                if (date >= from && date <= through) yield return new ExpectedIncome(date, income.Name, income.Amount) { ItemId = income.ItemId };
+            }
             if (month == lastMonth) break;
         }
     }
@@ -44,7 +50,8 @@ public static class PaydayPlanning
         // is not counted: the bill may be debited before the salary arrives.
         var deadline = bill.NextDueDate;
         var hasSchedule = profile.Items.Any(i => i.Kind == RecurringItemKind.Income
-            && i.Revisions.Any(r => r.Active && r.ExpectedDay.HasValue));
+            && i.Revisions.Any(r => r.Active && r.ExpectedDay.HasValue))
+            || profile.CycleOn(today).SalaryId is Guid salary && SpendingPeriod.UsualPayday(profile, salary, today) != null;
         if (!hasSchedule)
         {
             var months = (deadline.Year - today.Year) * 12 + deadline.Month - today.Month;
@@ -76,9 +83,10 @@ public static class PaydayPlanning
     {
         if (bill.IsFinished || bill.RepeatMonths == 1 || bill.NextDueDate <= period.End) return 0;
         var next = period.End.AddDays(1);
-        var payDay = profile.SpendingCycle.SalaryId is Guid id
-            ? profile.Items.FirstOrDefault(i => i.Id == id)?.At(next)?.ExpectedDay ?? period.Start.Day
-            : profile.SpendingCycle.StartDay;
+        var cycle = profile.CycleOn(next);
+        var payDay = cycle.SalaryId is Guid id
+            ? SpendingPeriod.UsualPayday(profile, id, next) ?? period.Start.Day
+            : cycle.StartDay;
         // The current period contributes now. A later payday on the due date
         // itself could arrive after the bill is debited.
         var installments = 1;

@@ -16,7 +16,8 @@ internal static class AccountStatementView
         var result = Text("", 16, bold: true);
         var entries = Stack();
         var footer = new PagingFooter();
-        var amt = Text("", 22, Green, true);
+        var tint = AccountPresentation.Tint(AccountPresentation.Look(store.Profile,account));
+        var amt = Text("", 22, tint, true);
         var page = 0;
         IReadOnlyList<StatementLine> rows = [];
         void Compare()
@@ -32,7 +33,7 @@ internal static class AccountStatementView
             {
                 var row = line.Entry;
                 var date = row.Date == DateOnly.MinValue ? "" : L.Date(row.Date) + " · ";
-                entries.Add(Card(Text(row.Name, 16, bold: true),
+                entries.Add(Card(Text(row.Name, 16, tint, true),
                     Text(date + (row.Change > 0 ? "+" : "") + L.Money(row.Change), 15),
                     Text(L.F($"Balance · {L.Money(line.Balance)}"), 14, Muted)));
             }
@@ -42,12 +43,16 @@ internal static class AccountStatementView
         {
             rows = AccountActivity.Lines(store.Profile, account, DateOnly.FromDateTime(asOf.Date ?? DateTime.Today),
                 FinanceWorkspaceService.Instance.Transactions, PaymentPlanService.Instance.Book, SavingsGoalService.Instance.Movements);
+            if (rows.Count > 0 && Community.Current.Owned(account) is { Edits.Count: > 0 } room &&
+                Community.Source(account) is { } source)
+                rows = source.Apply(room.Edits).Activity(rows[0],DateOnly.FromDateTime(asOf.Date ?? DateTime.Today));
             amt.Text = rows.Count > 0 ? L.Money(rows[^1].Balance) : L.T("Before the opening statement");
             page = 0; Compare(); Show();
         }
         bank.TextChanged += (_, _) => Compare(); asOf.DateSelected += (_, _) => Reload();
         footer.PageRequested += step => { page += step; Show(); };
-        form.Form.Add(Field(L.T("Statement balance date"), asOf)); form.Form.Add(amt);
+        form.Form.Add(Field(L.T("Statement balance date"), asOf));
+        form.Form.Add(AccountPresentation.WithGroup(amt,tint,AccountPresentation.Shared(account)));
         var original = account == null ? store.Profile.MainAccount?.StatementCurrency : store.Profile.FundAccounts.FirstOrDefault(a => a.Id == account)?.StatementCurrency;
         if (original != null)
             form.Form.Add(Text(L.F($"Opening statement · {original.Currency} {L.Number(original.Amount)} · FX {original.LedgerRate:G8} on {L.Date(original.RateDate)}"), 14, Muted));
