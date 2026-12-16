@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.30 · Android beta · 16 December 2026
+
+- **Automatic update prompts** in the private Firebase beta now check for a new version each time you open Goblin Vault or bring it back to the foreground. After signing in with your Google tester account, tap **Update now** when prompted and confirm in Android. The four-hour delay is gone.
+- **Later** keeps the offer under the bell in **All** and **Updates**. You can also check manually in **Updates**, even with an empty inbox. The next time you open the app, it offers the update again.
+- **Getting started** now points to the bell in English, German and Italian. The standard GitHub APK still uses manual updates.
+
 ## 0.9.29 · Android beta · 16 December 2026
 
 - **Private beta updates** now show whether automatic checks are on under **Settings → Account**. If you already have the Firebase 0.9.28 build, open Goblin Vault and tap **Check for updates** to get this version without opening your email. Confirm the installation when Android asks.

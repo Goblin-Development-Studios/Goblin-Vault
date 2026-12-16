@@ -23,6 +23,11 @@ dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android --no
 ./scripts/Build-PlayBundle.ps1
 ```
 
-For a live test, use an explicitly requested private APK with the real Android Firebase configuration. Start with one tester and a disposable vault. Install the first compatible build from the invitation. On first launch, Firebase offers tester sign-in. Dismiss it, reopen, then use **Settings → Account → Check for updates** to try again. Confirm the walkthrough highlights that button. Signing into Firebase App Distribution leaves the vault login unchanged.
+For a live test, use an explicitly requested private APK with the real Android Firebase configuration. Start with one tester and a disposable vault. Install the first compatible build from the invitation. On first launch, Goblin Vault offers tester sign-in. If dismissed, open the bell → **Updates → Sign in**. The walkthrough highlights the bell. Signing into Firebase App Distribution leaves the vault login unchanged.
 
-After sign-in the app checks on resume at most once every four hours. A manual check bypasses that delay. Distribute a second, higher version code to the same tester to exercise the update. Test cancellation and offline access, then confirm the Android install prompt and verify the version and vault entries after restart.
+After sign-in, Goblin Vault checks on launch and each time you return from the background. Test with a second, higher version code distributed to the same tester.
+
+1. Open the app without visiting Settings. Check that a single popup names the available version and build. Tap **Later**. The offer should remain in **All** and **Updates** under the bell, separate from unread messages.
+2. Immediately switch apps and return. Expect the offer again. Dismiss it and tap **View update** in **Updates** to bring it back. **Check for updates** is available even when the inbox is empty. The Account page also offers a manual check.
+3. Tap **Update now**. Test cancellation in Android and check that the installer does not reopen on its own. Reopen the app and confirm installation. Verify the version and vault entries after restart.
+4. Check that opening the current build or opening offline keeps the vault usable without an alert. An explicit offline check should report the connection problem.

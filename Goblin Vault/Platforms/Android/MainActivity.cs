@@ -13,6 +13,7 @@ namespace Goblin_Vault
     public class MainActivity : MauiAppCompatActivity
     {
         private AndroidUpdates? _updates;
+        internal Services.UpdateSession Updates { get; } = new();
         internal static bool UpdatesEnabled => AndroidUpdates.Enabled;
 #if FIREBASE_BETA
         internal const string UpdateTitle = Services.BetaUpdatePolicy.Title;
@@ -20,7 +21,7 @@ namespace Goblin_Vault
         internal const string UpdateTarget = "check-beta-update";
 #else
         internal const string UpdateTitle = "Google Play updates";
-        internal const string UpdateGuide = "In Settings → Account, tap Check for updates. You can postpone routine updates and restart when ready. Google Play may require an urgent update before you continue.";
+        internal const string UpdateGuide = "Goblin Vault checks Google Play each time you open the app and offers available updates. Tap the bell, then Updates to check again. Google Play may require an urgent update before you continue.";
         internal const string UpdateTarget = "check-play-update";
 #endif
         internal Task CheckForUpdatesAsync() => _updates?.CheckAsync(manual: true) ?? Task.CompletedTask;
@@ -29,13 +30,20 @@ namespace Goblin_Vault
         {
             base.OnPostResume();
             if (UpdatesEnabled)
-                (_updates ??= new AndroidUpdates(this)).Resume();
+                (_updates ??= new AndroidUpdates(this)).Resume(Updates.Resume());
         }
 
         protected override void OnPause()
         {
+            Updates.Pause();
             _updates?.Pause();
             base.OnPause();
+        }
+
+        protected override void OnStop()
+        {
+            Updates.Background();
+            base.OnStop();
         }
 
         protected override void OnDestroy()

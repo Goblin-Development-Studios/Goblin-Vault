@@ -5,18 +5,40 @@ internal static class BetaUpdateChecks
 {
     public static void Run(Action<bool, string> check)
     {
-        const long now = 100000;
         check(Status(true) == Automatic && Status(false) == SignIn && Status(null) == Unavailable,
-            "Account only shows automatic checks as enabled for a signed-in Firebase tester");
-        check(ShouldCheck(true, true, now - 60, now) && !ShouldCheck(false, true, now - 60, now),
-            "A newly enrolled tester can fetch the next build immediately from Account");
-        check(ShouldCheck(false, false, 0, now), "Firebase beta offers tester sign-in once");
-        check(!ShouldCheck(false, false, 1, now), "Dismissing sign-in does not prompt again on resume");
-        check(!ShouldCheck(false, true, now - 14399, now), "Firebase beta throttles foreground checks");
-        check(ShouldCheck(false, true, now - 14400, now), "Firebase beta checks after four hours");
-        check(ShouldCheck(false, true, now + 10, now), "Changing the clock cannot suppress updates indefinitely");
-        check(ShouldCheck(true, false, now, now) && ShouldCheck(true, true, now, now),
-            "Manual Firebase check bypasses both delays");
+            "Only signed-in testers see automatic checks enabled");
+        var session = new UpdateSession();
+        check(session.Resume() && !session.Resume(), "Check once on launch without a manual action");
+        session.Pause();
+        check(!session.Resume(), "A permission dialog does not count as another launch");
+        for (int i = 0; i < 2; ++i)
+        {
+            session.Pause();
+            session.Background();
+            check(session.Resume(), "Check on every foreground entry, even seconds apart");
+        }
+        session.ExternalFlow = true;
+        session.Pause();
+        session.Background();
+        session.ExternalFlow = false;
+        check(!session.Resume(), "No duplicate prompt returning from the tester login or installer");
+        session.Pause();
+        session.Background();
+        check(session.Resume(), "The next real app opening still checks");
+        check(OfferedVersion("AVAILABLE:0.9.29 (39)") == "0.9.29 (39)" &&
+            OfferedVersion("AVAILABLE: ") == null && OfferedVersion(null) == null &&
+            OfferedVersion("UPDATE_NOT_AVAILABLE") == null, "Only offer a reported newer Firebase build");
+        check(session.ShowInInbox("updates", "") && !session.ShowInInbox("", ""),
+            "The Updates tab always offers an explicit check even in an empty inbox");
+        int changes = 0;
+        session.Changed += () => ++changes;
+        session.Available = "New build";
+        session.Available = "New build";
+        check(changes == 1 && session.ShowInInbox("", "") && session.ShowInInbox("updates", "") &&
+            !session.ShowInInbox("invites", "") && !session.ShowInInbox("activity", "") &&
+            !session.ShowInInbox("updates", "search"), "Keep a dismissed update in All and Updates only");
+        session.Available = null;
+        check(changes == 2 && !session.ShowInInbox("", ""), "Clear stale releases once current");
         check(Message("UPDATE_NOT_AVAILABLE", true) == "Goblin Vault is up to date." &&
             Message("UPDATE_NOT_AVAILABLE", false) == null, "No automatic up-to-date alert");
         check(Message("AUTHENTICATION_CANCELED", true) == null &&

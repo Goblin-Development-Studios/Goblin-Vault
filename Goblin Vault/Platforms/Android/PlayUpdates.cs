@@ -30,11 +30,15 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
         catch (Java.Lang.Exception) { return false; }
     }
 
-    public void Resume()
+    public void Resume(bool opening)
     {
         _active = true;
         if (_retryRequired) RequireRetry();
-        else _ = CheckAsync();
+        else if (opening || _downloadFinished)
+        {
+            _downloadFinished = false;
+            _ = CheckAsync();
+        }
     }
 
     public void Pause() => _active = false;
@@ -52,8 +56,7 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
         if (state?.InstallStatus() != InstallStatus.Downloaded) return;
         activity.RunOnUiThread(() =>
         {
-            if (!_active) return; // Resume always requests a fresh AppUpdateInfo.
-            if (_busy) _downloadFinished = true;
+            if (!_active || _busy) _downloadFinished = true;
             else _ = CheckAsync();
         });
     }
@@ -88,24 +91,28 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
             var info = await _manager.GetAppUpdateInfo()!.AsAsync<AppUpdateInfo>();
             if (!_active || info == null) return;
             var state = State(info);
-            var key = $"play-prompt-{info.AvailableVersionCode()}-{state}";
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var action = PlayUpdatePolicy.Decide(state, info.UpdatePriority(),
                 info.IsUpdateTypeAllowed(AppUpdateType.Flexible), info.IsUpdateTypeAllowed(AppUpdateType.Immediate),
-                manual, Preferences.Default.Get(key, 0L), now);
+                manual);
+            activity.Updates.Available = action switch
+            {
+                PlayUpdateAction.Flexible or PlayUpdateAction.Immediate => L.T("Update available"),
+                PlayUpdateAction.Restart => L.T("Update ready"),
+                _ => null
+            };
             switch (action)
             {
                 case PlayUpdateAction.Immediate:
                 case PlayUpdateAction.Flexible:
                     var required = action == PlayUpdateAction.Immediate;
                     var options = AppUpdateOptions.DefaultOptions(required ? AppUpdateType.Immediate : AppUpdateType.Flexible);
+                    activity.Updates.ExternalFlow = true;
                     var result = await _manager.StartUpdateFlow(info, activity, options!)!.AsAsync<Java.Lang.Integer>();
                     if (required && result?.IntValue() != (int)Result.Ok) RequireRetry();
-                    else if (!required && result?.IntValue() == (int)Result.Canceled) Preferences.Default.Set(key, now);
-                    else if (manual && result?.IntValue() != (int)Result.Ok) Unavailable();
+                    else if (result?.IntValue() == (int)Result.Ok) activity.Updates.Available = null;
+                    else if (manual && result?.IntValue() != (int)Result.Canceled) Unavailable();
                     break;
                 case PlayUpdateAction.Restart:
-                    Preferences.Default.Set(key, now);
                     var restart = Dialog(L.T("Update ready"),
                         L.T("Restart Goblin Vault to finish installing the update. Save any changes first."));
                     restart.SetPositiveButton(L.T("Restart now"), async (_, _) => await CompleteAsync());
@@ -131,8 +138,9 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
         }
         finally
         {
+            activity.Updates.ExternalFlow = false;
             _busy = false;
-            if (_downloadFinished)
+            if (_downloadFinished && _active)
             {
                 _downloadFinished = false;
                 _ = CheckAsync();

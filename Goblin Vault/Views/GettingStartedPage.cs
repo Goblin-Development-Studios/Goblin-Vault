@@ -45,7 +45,7 @@ internal sealed class GettingStartedPage : VaultPage
         new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites"),
 #if ANDROID
         .. MainActivity.UpdatesEnabled
-            ? new GuideStep[] { new(MainActivity.UpdateTitle, MainActivity.UpdateGuide, () => new AccountPage(), MainActivity.UpdateTarget) }
+            ? new GuideStep[] { new(MainActivity.UpdateTitle, MainActivity.UpdateGuide, () => new OverviewPage(), "inbox-bell") }
             : Array.Empty<GuideStep>()
 #endif
     ];
