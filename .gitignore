@@ -374,6 +374,9 @@ FodyWeavers.xsd
 /firebase/functions/node_modules/
 *.keystore
 *.jks
+*.p12
+*.pepk
+*.lineage
 *.apk
 *.aab
 *.msix

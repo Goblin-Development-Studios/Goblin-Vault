@@ -9,7 +9,7 @@ internal sealed class EvaluationReport
 
     internal void Add(string shop, Role actual, Role predicted) => predictions.Add((shop, actual, predicted));
 
-    internal void Write(string path, string[] labeledLines, int receipts)
+    internal void Write(string path, string[] labeledLines, int receipts, int trainingOnly)
     {
         var correct = predictions.Count(p => p.Predicted == p.Actual);
         var totals = predictions.Where(p => p.Actual == Role.Total).ToArray();
@@ -20,6 +20,7 @@ internal sealed class EvaluationReport
         report.AppendLine(FormattableString.Invariant(
             $"**{correct} of {predictions.Count} lines classified correctly ({(double)correct / predictions.Count:P1}).**"));
         report.AppendLine().AppendLine($"Each of the {shops.Length} shops was tested with a model trained on the other shops. The {receipts} example receipts in `examples.tsv` measure how well the model labels text lines. Phone scans and camera recognition are outside this benchmark.").AppendLine();
+        report.AppendLine($"Each training fold also includes {trainingOnly} synthetic lines from `retail-patterns.tsv`. These are excluded from all reported scores.").AppendLine();
         report.AppendLine($"**{mistakenTotals} of {totals.Length} printed totals** were classified as products.").AppendLine();
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", labeledLines))));

@@ -1,8 +1,10 @@
 # Receipt scanner evaluation
 
-**31 of 41 lines classified correctly (75.6 %).**
+**35 of 41 lines classified correctly (85.4 %).**
 
 Each of the 3 shops was tested with a model trained on the other shops. The 4 example receipts in `examples.tsv` measure how well the model labels text lines. Phone scans and camera recognition are outside this benchmark.
+
+Each training fold also includes 68 synthetic lines from `retail-patterns.tsv`. These are excluded from all reported scores.
 
 **0 of 4 printed totals** were classified as products.
 
@@ -13,7 +15,7 @@ The example dataset has changed since the beta baseline. A direct comparison req
 | Held-out shop | Correct / tested | Accuracy |
 |---|---:|---:|
 | Coop | 8 / 10 | 80.0 % |
-| Denner | 14 / 19 | 73.7 % |
+| Denner | 18 / 19 | 94.7 % |
 | kkiosk | 9 / 12 | 75.0 % |
 
 ## Which lines were confused?
@@ -22,9 +24,9 @@ Read across a row to see how the model classified that kind of line. Bold number
 
 | Printed role ↓ / Predicted role → | Other | Product | Detail | Discount | Rounding | Total |
 |---|---:|---:|---:|---:|---:|---:|
-| Other | **20** | 2 | — | — | — | 1 |
-| Product | 4 | **4** | — | — | — | — |
+| Other | **19** | 3 | — | — | — | 1 |
+| Product | 2 | **6** | — | — | — | — |
 | Detail | — | — | **3** | — | — | — |
-| Discount | — | 1 | — | — | — | — |
-| Rounding | 2 | — | — | — | — | — |
+| Discount | — | — | — | **1** | — | — |
+| Rounding | — | — | — | — | **2** | — |
 | Total | — | — | — | — | — | **4** |

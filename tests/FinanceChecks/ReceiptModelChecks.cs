@@ -27,6 +27,17 @@ internal static class ReceiptModelChecks
         sample[3] = "Bread 3.00";
         sample[4] = "Energy bar 5.00";
         check(ReceiptLineParser.Parse(sample, sample[0]).Items.Count == 3, "an ordinary priced product survives ambiguous tender evidence");
+        sample[4] = "Proteinriegel CHF 5.00";
+        check(ReceiptLineParser.Parse(sample, sample[0]) is { Total: null, Items.Count: 3 },
+            "currency on an ordinary product is insufficient evidence for a total");
+
+        string[] basket = ["Denner", "M Bezeichnung Betrag", "B Trauben lose", "0.325 kg x 4.00 CHF/kg 1.30",
+            "B Eistee 50cl", "2 x 1.55 CHF 3.10", "Total Waren CHF 4.40", "Kreditkarten 4.40"];
+        var result = ReceiptLineParser.Parse(basket, basket[0]);
+        check(result is { Total: 4.40m, Items.Count: 2 } && result.Items[0].AmountChf == 1.30m && result.Items[1].AmountChf == 3.10m,
+            "Denner scale and pack extensions stay with their products before an unfamiliar checkout total");
+        basket[^1] = "Kreditkarten 4.45";
+        check(ReceiptLineParser.Parse(basket, basket[0]).Total is null, "Denner mismatched tender prevents promotion");
 
         var cache = Path.Combine(root, "model-cache");
         using var source = typeof(ReceiptLineModel).Assembly.GetManifestResourceStream("Goblin_Vault." + ReceiptLineModel.FileName)!;

@@ -8,15 +8,26 @@ using Role = Goblin_Vault.Services.ReceiptLineRole;
 // evaluation fold, so repeated scans and store-specific layouts cannot leak.
 var path = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "examples.tsv");
 var labeledLines = File.ReadLines(path).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
-var raw = labeledLines
+var raw = Parse(labeledLines);
+var rows = Encode(raw);
+// These generic register formats cover rare labels even if the only shop
+// with discounts or rounding is held out.
+// Encode separately so receipt positions and evaluation counts cannot mix.
+var patterns = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "retail-patterns.tsv")).Skip(1).ToArray();
+var supplemental = Encode(Parse(patterns)).Select(r => r.Input).ToArray();
+Console.WriteLine($"Training only: {supplemental.Length} synthetic lines. Benchmark: {rows.Length} lines.");
+
+static (string Shop, string Receipt, Role Role, string Text)[] Parse(string[] lines) => lines
     .Select((l, index) => {
         var fields = l.Split('\t');
         if (fields.Length != 4 || !Enum.TryParse<Role>(fields[2], out var role) || !Enum.IsDefined(role))
             throw new InvalidDataException($"Invalid training row {index + 2}.");
         return (Shop: fields[0], Receipt: fields[1], Role: role, Text: fields[3]);
     }).ToArray();
-var rows = raw.GroupBy(r => (r.Shop, r.Receipt)).SelectMany(g => g.Select((r, i) =>
-    (r.Shop, Input: new TrainingLine { Label = (uint)r.Role, Features = ReceiptLineModel.Encode(r.Text, i, g.Count()) }))).ToArray();
+static (string Shop, TrainingLine Input)[] Encode((string Shop, string Receipt, Role Role, string Text)[] raw) =>
+    raw.GroupBy(r => (r.Shop, r.Receipt)).SelectMany(g => g.Select((r, i) =>
+        (r.Shop, Input: new TrainingLine { Label = (uint)r.Role, Features = ReceiptLineModel.Encode(r.Text, i, g.Count()) }))).ToArray();
+
 var shops = rows.Select(r => r.Shop).Distinct().ToArray();
 if (shops.Length < 2) throw new InvalidDataException("Use examples from at least two shops for evaluation.");
 var ml = new MLContext(seed: 23);
@@ -28,10 +39,13 @@ var keys = ml.Transforms.Conversion.MapValueToKey("RoleKey", nameof(TrainingLine
 var trainer = ml.MulticlassClassification.Trainers.LbfgsMaximumEntropy(new Microsoft.ML.Trainers.LbfgsMaximumEntropyMulticlassTrainer.Options {
     LabelColumnName = "RoleKey", NumberOfThreads = 1, MaximumNumberOfIterations = 350, L2Regularization = 0.1f, L1Regularization = 0
 });
+IDataView TrainingData(string? heldOut = null) => keys.Transform(ml.Data.LoadFromEnumerable(
+    rows.Where(r => r.Shop != heldOut).Select(r => r.Input).Concat(supplemental)));
+
 var benchmark = new EvaluationReport();
 foreach (var heldOut in shops)
 {
-    var train = keys.Transform(ml.Data.LoadFromEnumerable(rows.Where(r => r.Shop != heldOut).Select(r => r.Input)));
+    var train = TrainingData(heldOut);
     var test = rows.Where(r => r.Shop == heldOut).Select(r => r.Input).ToArray();
     var model = trainer.Fit(train);
     var predictions = ml.Data.CreateEnumerable<Prediction>(model.Transform(keys.Transform(ml.Data.LoadFromEnumerable(test))), false).ToArray();
@@ -48,13 +62,13 @@ if (args.Length == 0)
     while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ReceiptTraining.csproj")))
         directory = directory.Parent;
     var reportPath = Path.Combine(directory?.FullName ?? AppContext.BaseDirectory, "Scanner results.md");
-    benchmark.Write(reportPath, labeledLines, raw.Select(r => (r.Shop, r.Receipt)).Distinct().Count());
+    benchmark.Write(reportPath, labeledLines, raw.Select(r => (r.Shop, r.Receipt)).Distinct().Count(), supplemental.Length);
     Console.WriteLine($"Open the evaluation in Visual Studio: {reportPath}");
 }
 
 if (args.Length >= 2)
 {
-    var all = keys.Transform(ml.Data.LoadFromEnumerable(rows.Select(r => r.Input)));
+    var all = TrainingData();
     var trained = trainer.Fit(all);
     if (Path.GetExtension(args[1]).Equals(".json", StringComparison.OrdinalIgnoreCase))
     {
@@ -68,7 +82,8 @@ if (args.Length >= 2)
         });
         var exported = ReceiptLineModel.Read(bytes);
         var predictions = ml.Data.CreateEnumerable<Prediction>(trained.Transform(all), false).ToArray();
-        if (rows.Where((r, i) => (uint)exported.Predict(r.Input.Features) != predictions[i].PredictedLabel).Any())
+        if (rows.Select(r => r.Input).Concat(supplemental)
+            .Where((r, i) => (uint)exported.Predict(r.Features) != predictions[i].PredictedLabel).Any())
             throw new InvalidDataException("Export and ML.NET predictions disagree.");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
         File.WriteAllBytes(args[1], bytes);

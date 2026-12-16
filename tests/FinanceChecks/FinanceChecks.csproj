@@ -36,6 +36,8 @@
     <Compile Include="../../Goblin Vault/Services/ProductCategorySuggestions.cs" />
     <Compile Include="../../Goblin Vault/Services/ProductGroups.cs" />
     <Compile Include="../../Goblin Vault/Services/StarterExpenseCategories.cs" />
+    <Compile Include="../../Goblin Vault/Services/PlayUpdatePolicy.cs" />
+    <Compile Include="../../Goblin Vault/Services/BetaUpdatePolicy.cs" />
     <Compile Include="../../Goblin Vault/Models/Category.cs" Link="Category.cs" />
     <Compile Include="../../Goblin Vault/Services/AccountActivity.cs" />
     <Compile Include="../../Goblin Vault/Services/ActivityLedger.cs" />

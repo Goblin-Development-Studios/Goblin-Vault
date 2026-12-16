@@ -10,6 +10,7 @@
     <PackageReference Include="Microsoft.ML" Version="5.0.0" />
     <PackageReference Include="Microsoft.ML.OnnxConverter" Version="0.23.0" />
     <None Update="examples.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="retail-patterns.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Update="examples.baseline.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

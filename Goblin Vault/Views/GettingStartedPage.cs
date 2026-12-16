@@ -42,7 +42,12 @@ internal sealed class GettingStartedPage : VaultPage
 #endif
         new("Share account", "Copy your Vault ID in Settings → Account. In Capital, choose Share account and paste the other tester’s ID. Once accepted, a small group icon marks the account. Both can edit entries. Choose Account appearance on a joined account to set your own color and icon.", () => new AccountPage(), "account-public-id"),
         new("Notifications", "Tap the bell to preview messages. Filter by type or search, then open a message for the full text, pictures or invitation. Mark all as read applies to the whole inbox.", () => new OverviewPage(), "inbox-bell"),
-        new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites")
+        new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites"),
+#if ANDROID
+        .. MainActivity.UpdatesEnabled
+            ? new GuideStep[] { new(MainActivity.UpdateTitle, MainActivity.UpdateGuide, () => new AccountPage(), MainActivity.UpdateTarget) }
+            : Array.Empty<GuideStep>()
+#endif
     ];
 
     private readonly Page _owner;

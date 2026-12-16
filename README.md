@@ -4,7 +4,7 @@
 
 Goblin Vault is a personal finance app for Android and Windows from **Goblin Development Studios**. It started with a spreadsheet and one everyday question. *After the bills, how much can I spend until payday?*
 
-[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.27/goblin_vault_0.9.27.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.27)
+[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.28/goblin_vault_0.9.28.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.28)
 
 ## A payday-to-payday view
 
@@ -49,6 +49,10 @@ For a standalone Android Debug install over USB, keep the generated Android file
 ```powershell
 dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android --no-restore -t:SignAndroidPackage -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormat=apk -p:IntermediateOutputPath=obj/PhoneCheck/net10.0-android/ -p:OutputPath=bin/PhoneCheck/net10.0-android/
 ```
+
+## Android updates
+
+Use the APK above for manual updates. If you’re testing [Firebase update prompts](docs/firebase-distribution.md), install the private build from your invitation and use **Settings → Account → Check for updates**. Keep your existing installation when updating. The [Google Play testing guide](docs/google-play.md) covers the planned move to Play, local checks and signing keys.
 
 ## How it’s made
 

@@ -1,0 +1,90 @@
+# PowerShell 7, JDK 21 and the .NET Android workload. Never uploads to Google.
+[CmdletBinding(DefaultParameterSetName='Rehearsal')]
+param(
+    [Parameter(Mandatory, ParameterSetName='Release')][switch] $Release,
+    [Parameter(Mandatory, ParameterSetName='Release')][string] $UploadKey,
+    [Parameter(Mandatory, ParameterSetName='Release')][string] $UploadSHA256,
+    [Parameter(Mandatory, ParameterSetName='Release')][string] $AppSigningSHA256,
+    [string] $BundleTool
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$project = Join-Path $root 'Goblin Vault/Goblin Vault.csproj'
+$configuration = if ($Release) { 'Release' } else { 'Debug' }
+$client = if ($Release) { 'firebase-android.local.json' } else { 'firebase-client.example.json' }
+$appDir = Split-Path $project -Parent
+$id = 'com.imperium.goblinvault'
+$path = "PlayBundle/$configuration/net10.0-android"
+$unsigned = Join-Path $appDir "bin/$path/$id.aab"
+$legacy = '4E9FD7225DDED04E9AF5FB87C769AE7E853303DBA8B61C2959426DD3868EE981'
+if (!$BundleTool) {
+    $packs = Join-Path (Split-Path (Get-Command dotnet).Source -Parent) 'packs/Microsoft.Android.Sdk.Windows'
+    $pack = Get-ChildItem $packs -Directory -Filter '36.*' | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    $BundleTool = Join-Path $pack.FullName 'tools/bundletool.jar'
+}
+if (!(Test-Path -LiteralPath $BundleTool -PathType Leaf)) { throw 'Specify -BundleTool with the path to bundletool.jar.' }
+if ($Release) {
+    $UploadSHA256 = $UploadSHA256.Replace(':','')
+    $AppSigningSHA256 = $AppSigningSHA256.Replace(':','')
+    foreach ($hash in $UploadSHA256,$AppSigningSHA256) {
+        if ($hash -notmatch '^[a-f0-9]{64}$' -or $hash -eq $legacy) { throw 'Invalid or legacy signing fingerprint.' }
+    }
+    if ($UploadSHA256 -eq $AppSigningSHA256) { throw 'Use distinct upload and app-signing keys.' }
+    $UploadKey = (Resolve-Path -LiteralPath $UploadKey).Path
+    if ($UploadKey.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) { throw 'Keep the upload key outside the repository.' }
+    $firebase = Get-Content -LiteralPath (Join-Path $appDir $client) -Raw | ConvertFrom-Json
+    if (!$firebase.apiKey -or !$firebase.androidAppId) { throw 'The Android Firebase client is incomplete.' }
+}
+
+& dotnet build $project -f net10.0-android -c $configuration -t:Package --no-restore "-p:FirebaseClientFile=$client" -p:EmbedAssembliesIntoApk=true -p:FirebaseBeta=false -p:AndroidPackageFormats=aab -p:AndroidPackageFormat=aab "-p:IntermediateOutputPath=obj/$path/" "-p:OutputPath=bin/$path/" -v:q
+if ($LASTEXITCODE -or !(Test-Path -LiteralPath $unsigned)) { throw 'Android bundle build failed. Check workload and restore.' }
+$manifestText = & java -jar $BundleTool dump manifest "--bundle=$unsigned" --module=base
+if ($LASTEXITCODE) { throw 'Cannot read the bundle manifest.' }
+$manifest = ([xml]($manifestText -join [Environment]::NewLine)).manifest
+$properties = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup[0]
+if ($manifest.package -ne $id -or $manifest.versionCode -ne $properties.ApplicationVersion -or
+    $manifest.versionName -ne $properties.ApplicationDisplayVersion -or ($Release -and $manifest.application.debuggable -eq 'true')) {
+    throw 'Unexpected package, version or debug flag.'
+}
+if ($manifest.'uses-permission'.name -contains 'android.permission.REQUEST_INSTALL_PACKAGES') { throw 'Unexpected sideload permission.' }
+Write-Output "Verified $id $($manifest.versionName) ($($manifest.versionCode))"
+
+$temp = [IO.Directory]::CreateTempSubdirectory('gv-upload-').FullName
+$previous = $env:GV_TEST_UPLOAD_PASS
+try {
+    $passArgs = @()
+    if (!$Release) {
+        $UploadKey = Join-Path $temp 'test.p12'
+        $env:GV_TEST_UPLOAD_PASS = [Guid]::NewGuid().ToString('N')
+        $passArgs = @('-storepass:env','GV_TEST_UPLOAD_PASS')
+        & keytool -genkeypair -alias upload -keystore $UploadKey -storetype PKCS12 @passArgs -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Disposable upload test'
+        if ($LASTEXITCODE) { throw 'Could not generate the rehearsal key.' }
+        & keytool -exportcert -alias upload -keystore $UploadKey @passArgs -file "$temp/test.cer"
+        if ($LASTEXITCODE) { throw 'Could not read the rehearsal certificate.' }
+        $UploadSHA256 = (Get-FileHash -LiteralPath "$temp/test.cer").Hash
+    }
+    # For a real upload, jarsigner prompts in the terminal. MSBuild never sees a password.
+    $signed = Join-Path $temp 'signed.aab'
+    & jarsigner -keystore $UploadKey @passArgs -signedjar $signed $unsigned upload
+    if ($LASTEXITCODE) { throw 'Bundle signing failed.' }
+    $verification = & jarsigner '-J-Duser.language=en' -verify $signed
+    if ($LASTEXITCODE -or !($verification -match 'jar verified\.') -or ($verification -match 'unsigned entries')) { throw 'Invalid or incomplete bundle signature.' }
+    $cert = & keytool '-J-Duser.language=en' -printcert -jarfile $signed
+    if ($LASTEXITCODE -or !(($cert -join ' ').Replace(':','') -match "SHA256\s+$UploadSHA256\b")) { throw 'Unexpected upload certificate.' }
+    & java -jar $BundleTool validate "--bundle=$signed" | Out-Null
+    if ($LASTEXITCODE) { throw 'Bundle validation failed.' }
+    Write-Output "PASS $configuration bundle structure and upload signature"
+    if ($Release) {
+        $output = New-Item -ItemType Directory -Force -Path (Join-Path $root 'artifacts/play')
+        $dest = Join-Path $output.FullName "goblin_vault_$($manifest.versionName)_$($manifest.versionCode).aab"
+        [IO.File]::Copy($signed, $dest, $false)
+        Get-FileHash -LiteralPath $dest
+    }
+} finally {
+    $env:GV_TEST_UPLOAD_PASS = $previous
+    foreach ($name in 'test.p12','test.cer','signed.aab') {
+        $file = Join-Path $temp $name
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    }
+    [IO.Directory]::Delete($temp, $false)
+}

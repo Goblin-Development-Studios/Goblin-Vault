@@ -1,0 +1,69 @@
+Shop	Receipt	Role	Text
+Synthetic	scale	Other	Kasse
+Synthetic	scale	Other	Artikel  CHF
+Synthetic	scale	Product	A Zucchetti lose
+Synthetic	scale	Detail	0.650 kg x 4.00 CHF/kg  2.60
+Synthetic	scale	Product	C Spülmittel Zitrone  3.75
+Synthetic	scale	Discount	Rabatt 10%  -0.38
+Synthetic	scale	Rounding	Rundung Fr.  -0.02
+Synthetic	scale	Total	Gesamt  5.95
+Synthetic	scale	Other	Debit  5.95
+Synthetic	scale	Other	MWST  0.31
+Synthetic	multi	Other	Articles
+Synthetic	multi	Product	B Jus de pomme 1l
+Synthetic	multi	Detail	3 x 2.20  6.60
+Synthetic	multi	Product	A Savon doux  4.60
+Synthetic	multi	Discount	Remise 15%  -0.69
+Synthetic	multi	Rounding	C Arrondi  CHF -0.01
+Synthetic	multi	Total	Total TTC  10.50
+Synthetic	multi	Other	Visa  10.50
+Synthetic	multi	Other	Total TVA  0.46
+Synthetic	sconto	Other	Articoli
+Synthetic	sconto	Product	D Pasta integrale 500g  1,80
+Synthetic	sconto	Product	B Pane alle noci  3,25
+Synthetic	sconto	Product	A Pere sfuse
+Synthetic	sconto	Detail	0,400 kg x 4,50 CHF/kg  1,80
+Synthetic	sconto	Discount	Sconto  -0,37
+Synthetic	sconto	Rounding	Arrotondamento  0,02
+Synthetic	sconto	Total	Totale CHF  6,50
+Synthetic	sconto	Other	Visa  6,50
+Synthetic	sconto	Other	IVA  0,16
+Synthetic	cafe	Other	Café
+Synthetic	cafe	Other	Take away
+Synthetic	cafe	Other	Artikel     Betrag
+Synthetic	cafe	Product	Latte macchiato  CHF 4.20
+Synthetic	cafe	Product	Butterbrezel  CHF 2.80
+Synthetic	cafe	Product	Müesli  CHF 3.50
+Synthetic	cafe	Total	Gesamt CHF 10.50
+Synthetic	cafe	Other	VISA  CHF 10.50
+Synthetic	cafe	Other	Total-EFT CHF  10.50
+Synthetic	cafe	Other	Schönen Tag noch!
+Synthetic	fruit	Other	Marktstand
+Synthetic	fruit	Other	Produkt   Gewicht   Betrag
+Synthetic	fruit	Product	B Pflaumen lose
+Synthetic	fruit	Detail	0.350 kg x 8.00 CHF/kg  2.80
+Synthetic	fruit	Product	A Kartoffeln festkochend
+Synthetic	fruit	Detail	1.850 kg x 2.00 CHF/kg  3.70
+Synthetic	fruit	Total	Summe  6.50
+Synthetic	fruit	Other	Kartenzahlung  6.50
+Synthetic	fruit	Other	Danke und bis zum nächsten Besuch!
+Synthetic	deli	Other	Feinkost
+Synthetic	deli	Other	Beleg
+Synthetic	deli	Product	Datteln natur  CHF 6.40
+Synthetic	deli	Product	B Oliven grün
+Synthetic	deli	Detail	0.250 kg x 10.00 CHF/kg  2.50
+Synthetic	deli	Product	Hummus  CHF 3.50
+Synthetic	deli	Product	Pitabrot  CHF 2.50
+Synthetic	deli	Total	Summe  14.90
+Synthetic	deli	Other	Visa Debit  14.90
+Synthetic	deli	Other	Danke für Ihren Einkauf
+Synthetic	general	Other	Willkommen
+Synthetic	general	Other	Artikel  Preis
+Synthetic	general	Product	Mineralwasser 500 ml  1.60 B
+Synthetic	general	Product	Reiswaffeln  1.95 B
+Synthetic	general	Product	Küchentuch  6.75 A
+Synthetic	general	Total	Total CHF  10.30
+Synthetic	general	Other	Bar  20.00
+Synthetic	general	Other	Rückgeld  9.70
+Synthetic	general	Other	Total MWST  0.60
+Synthetic	general	Other	Besten Dank für Ihren Besuch!

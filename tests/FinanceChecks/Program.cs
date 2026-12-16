@@ -16,6 +16,8 @@ var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception(label); passed++; Console.WriteLine($"PASS {label}"); }
 void Throws(Action action, string label) { try { action(); } catch { Check(true, label); return; } throw new Exception(label); }
 SharingChecks.Run(Check,Throws);
+PlayUpdateChecks.Run(Check);
+BetaUpdateChecks.Run(Check);
 var today = new DateOnly(2026, 10, 13);
 Check(TryMoney("12,50", out var comma) && comma == 12.50m, "comma decimal is not a thousands separator");
 Check(TryMoney("CHF 1’250.50", out var swiss) && swiss == 1250.50m, "Swiss amount parsing");

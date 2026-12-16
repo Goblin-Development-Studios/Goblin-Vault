@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.28 · Android beta · 16 December 2026
+
+- **Private beta updates** are available in the Firebase pilot. Install the pilot from your invitation, sign in with your tester account and confirm future updates when prompted. You can also open **Settings → Account → Check for updates**. Your vault sign-in stays the same.
+- **Getting started** shows you where to check for updates when your installation supports it. The standard GitHub APK continues to use manual updates.
+- **Receipt scanning** now includes the latest Denner recognition improvements for weighed items, multipacks and checkout totals, even before your first model sync.
+
 ## 0.9.27 · Android beta · 15 December 2026
 
 - **Shared accounts** are available to the seven approved beta testers. Copy your Vault ID from Settings → Account. In Capital, invite one person to an account. Once they accept, both of you can add, edit and delete shared entries.

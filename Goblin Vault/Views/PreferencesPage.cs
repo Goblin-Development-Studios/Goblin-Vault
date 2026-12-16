@@ -51,6 +51,16 @@ public sealed class AccountPage : FinancePage
         _copy.IsEnabled = Community.Current.Code.Length > 0;
         _copy.AutomationId = "account-public-id";
         body.Add(Card(Info(Text(L.T("Vault ID"),17,bold:true),L.T("Give this ID to someone who wants to invite you. Only accept invitations from people you know.")),_code,_copy));
+#if ANDROID
+        if (MainActivity.UpdatesEnabled)
+        {
+            var check = Button(L.T("Check for updates"), () =>
+                Platform.CurrentActivity is MainActivity main ? main.CheckForUpdatesAsync() : Task.CompletedTask);
+            check.AutomationId = MainActivity.UpdateTarget;
+            body.Add(Card(Text(L.T(MainActivity.UpdateTitle), 17, bold: true),
+                Text($"Goblin Vault {AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"), check));
+        }
+#endif
 #if WINDOWS
         var approval = Button(L.T("Copy PC approval code"), async () => {
             await Clipboard.Default.SetTextAsync(Community.Current.ApprovalCode());
