@@ -14,6 +14,16 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
 
     public static bool Enabled => FirebaseClientConfiguration.Current.AndroidAppId.Length > 0;
 
+    public static string CheckStatus()
+    {
+        try { return BetaUpdatePolicy.Status(BetaDistribution.IsSignedIn); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Firebase tester status unavailable: {ex.GetType().Name}");
+            return BetaUpdatePolicy.Status(null);
+        }
+    }
+
     public void Resume()
     {
         _active = true;

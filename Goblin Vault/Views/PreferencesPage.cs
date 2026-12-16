@@ -54,11 +54,24 @@ public sealed class AccountPage : FinancePage
 #if ANDROID
         if (MainActivity.UpdatesEnabled)
         {
-            var check = Button(L.T("Check for updates"), () =>
-                Platform.CurrentActivity is MainActivity main ? main.CheckForUpdatesAsync() : Task.CompletedTask);
+#if FIREBASE_BETA
+            var testerStatus = Text(L.T(FirebaseBetaUpdates.CheckStatus()), 14, Muted);
+            testerStatus.AutomationId = "beta-update-status";
+#endif
+            var check = Button(L.T("Check for updates"), async () =>
+            {
+                if (Platform.CurrentActivity is MainActivity main) await main.CheckForUpdatesAsync();
+#if FIREBASE_BETA
+                testerStatus.Text = L.T(FirebaseBetaUpdates.CheckStatus());
+#endif
+            });
             check.AutomationId = MainActivity.UpdateTarget;
             body.Add(Card(Text(L.T(MainActivity.UpdateTitle), 17, bold: true),
-                Text($"Goblin Vault {AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"), check));
+                Text($"Goblin Vault {AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"),
+#if FIREBASE_BETA
+                testerStatus,
+#endif
+                check));
         }
 #endif
 #if WINDOWS

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.29 · Android beta · 16 December 2026
+
+- **Private beta updates** now show whether automatic checks are on under **Settings → Account**. If you already have the Firebase 0.9.28 build, open Goblin Vault and tap **Check for updates** to get this version without opening your email. Confirm the installation when Android asks.
+- **Getting started** explains how to enable update checks with your Google tester account. Your vault login stays the same. The standard GitHub APK continues to use manual updates.
+
 ## 0.9.28 · Android beta · 16 December 2026
 
 - **Private beta updates** are available in the Firebase pilot. Install the pilot from your invitation, sign in with your tester account and confirm future updates when prompted. You can also open **Settings → Account → Check for updates**. Your vault sign-in stays the same.
