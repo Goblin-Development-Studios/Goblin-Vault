@@ -5,12 +5,15 @@ export const controlPath = "gvControl/sharing";
 const operations = new Set(["identity", "lookup", "invite", "read", "device", "post",
   "pull", "answer", "remove", "fetch", "edit", "project", "attest"]);
 const digest = /^[a-f0-9]{64}$/;
+const maxBetaMembers = 30;
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 
 export function betaConfig(env = process.env) {
   const ids = (env.GV_BETA_UID_HASHES || "").split(",");
   const members = new Set(ids);
-  if (!ids.every(id => digest.test(id)) || members.size !== 7 || ids.length !== 7) members.clear();
+  // Never truncate a bad roster or turn a signup into automatic approval.
+  if (ids.length > maxBetaMembers || members.size !== ids.length || !ids.every(id => digest.test(id)))
+    members.clear();
   return { members, android: env.GV_ANDROID_APP_ID, desktop: env.GV_DESKTOP_APP_ID };
 }
 

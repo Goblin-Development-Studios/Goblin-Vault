@@ -19,6 +19,28 @@ function request(op="identity", uid="user1", token="android", fields={}) {
 }
 const auth = req => authorize(req,config,user,app,now);
 
+test("sharing and push accept up to 30 explicitly approved testers",async () => {
+  const roster = n => Array.from({length:n},(_,i) => hash("user"+i)).join(",");
+  for (const n of [1,7,8,29,30]) {
+    const beta = betaConfig({...env,GV_BETA_UID_HASHES:roster(n)});
+    assert.equal(beta.members.size,n);
+    const approved = "user"+(n-1);
+    const next = "user"+n;
+    const device = uid => ({member:hash(uid),platform:"android",categories:["updates"]});
+    const member = await authorize(request("pull",approved),beta,user,app,now);
+    assert.equal(member.member,hash(approved));
+    assert.ok(canDeliver({enabled:true},beta,device(approved),"updates"));
+    assert.ok(!canDeliver({enabled:true},beta,device(next),"updates"));
+    await assert.rejects(authorize(request("pull",next),beta,user,app,now),{code:"beta"});
+  }
+  for (const ids of [roster(31),roster(7)+","+hash("user1"),roster(7)+",",roster(7)+",bad"]) {
+    const beta = betaConfig({...env,GV_BETA_UID_HASHES:ids});
+    assert.equal(beta.members.size,0);
+    await assert.rejects(authorize(request(),beta,user,app,now),{code:"paused"});
+    assert.ok(!canDeliver({enabled:true},beta,{member:hash("user1"),platform:"android",categories:["updates"]},"updates"));
+  }
+});
+
 test("allowlist fails closed and sign-in alone never grants access",async () => {
   for (const ids of ["", "x", Array(7).fill(hash("user1")).join(",")])
     assert.equal(betaConfig({...env,GV_BETA_UID_HASHES:ids}).members.size,0);

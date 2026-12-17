@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.31 · Android beta · 17 December 2026
+
+- **Private beta updates** fix a crash that stopped Android from showing the installation prompt after a download. The Firebase installer and sign-in screens now use the Android theme they require.
+- **Updating from 0.9.28–0.9.30** in the Firebase pilot requires a one-time manual update. Download the new private APK from your Firebase tester page and choose **Update**. Keep Goblin Vault installed. The standard GitHub APK uses manual updates and replaces the Firebase updater.
+- **Shared accounts** now support up to 30 individually approved testers. Joining the download group does not automatically enable sharing.
+
 ## 0.9.30 · Android beta · 16 December 2026
 
 - **Automatic update prompts** in the private Firebase beta now check for a new version each time you open Goblin Vault or bring it back to the foreground. After signing in with your Google tester account, tap **Update now** when prompted and confirm in Android. The four-hour delay is gone.

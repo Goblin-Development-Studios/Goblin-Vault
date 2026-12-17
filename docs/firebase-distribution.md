@@ -20,8 +20,11 @@ After restoring the project, check packaging locally with sample configuration. 
 
 ```powershell
 dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android --no-restore -t:SignAndroidPackage -p:EmbedAssembliesIntoApk=true -p:FirebaseBeta=true -p:FirebaseClientFile=firebase-client.example.json
+./scripts/Test-FirebaseInstaller.ps1 -Apk "Goblin Vault/bin/FB/Debug/net10.0-android/com.imperium.goblinvault-Signed.apk" -Aapt "$env:ANDROID_HOME/build-tools/36.0.0/aapt.exe"
 ./scripts/Build-PlayBundle.ps1
 ```
+
+Run the installer check on the actual private APK before distribution as well. Firebase starts separate Android activities after sign-in and after download. Both need an AppCompat theme. If an older build crashes after the progress bar finishes, open the Firebase tester page in the phone browser, download the newer private APK and choose **Update**. Keep the installed app and its local data. If Android asks to uninstall, stop and check the package and signing certificate.
 
 For a live test, use an explicitly requested private APK with the real Android Firebase configuration. Start with one tester and a disposable vault. Install the first compatible build from the invitation. On first launch, Goblin Vault offers tester sign-in. If dismissed, open the bell → **Updates → Sign in**. The walkthrough highlights the bell. Signing into Firebase App Distribution leaves the vault login unchanged.
 

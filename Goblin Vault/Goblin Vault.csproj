@@ -28,8 +28,8 @@
 		<ApplicationId>com.imperium.goblinvault</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>0.9.30</ApplicationDisplayVersion>
-		<ApplicationVersion>40</ApplicationVersion>
+		<ApplicationDisplayVersion>0.9.31</ApplicationDisplayVersion>
+		<ApplicationVersion>41</ApplicationVersion>
 		<!-- NuGet needs the same version even while Visual Studio evaluates targets
 		     whose MAUI package imports have not been restored yet. -->
 		<Version>$(ApplicationDisplayVersion)</Version>
@@ -120,6 +120,7 @@
 		<_TesterSdk Include="../artifacts/firebase-sdk-20/firebase-appdistribution-api.aar" Digest="7AE81D43BB4BAD92017779408F3624C5D57D0972AE90FD968BF32439C6E61087" />
 		<_TesterSdk Include="../artifacts/firebase-sdk-20/firebase-appdistribution.aar" Digest="776F101F5A93A60FED110A332F8A571EC506226C97E06D31359100CC29DD23F5" />
 		<AndroidLibrary Include="@(_TesterSdk)" Bind="false" />
+		<AndroidManifestOverlay Include="../firebase/android/BetaManifest.xml" />
 		<AndroidJavaSource Include="../firebase/android/BetaDistribution.java" Bind="true" />
 	</ItemGroup>
 	<Target Name="ValidateFirebaseBeta" BeforeTargets="PrepareForBuild"
