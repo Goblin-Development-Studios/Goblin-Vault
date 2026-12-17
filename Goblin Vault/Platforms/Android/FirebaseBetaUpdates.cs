@@ -10,6 +10,7 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
 {
     private bool _active, _busy, _checkOnResume;
     private AlertDialog? _message;
+    private BetaUpdateDialog? _offer;
 
     public static bool Enabled => FirebaseClientConfiguration.Current.AndroidAppId.Length > 0;
 
@@ -29,11 +30,13 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
     {
         _active = false;
         _message?.Dismiss();
+        _offer?.Dismiss();
+        _offer = null;
     }
 
     private async Task CheckAsync(bool signInRequested = false)
     {
-        if (!_active || _busy || _message?.IsShowing == true) return;
+        if (!_active || _busy || _message?.IsShowing == true || _offer?.IsShowing == true) return;
         _busy = true;
         string? result = null;
         try
@@ -77,8 +80,11 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
         if (activity.IsFinishing || activity.IsDestroyed) return;
         if (BetaUpdatePolicy.OfferedVersion(result) is { } version)
         {
-            var announcement = L.F($"Goblin Vault {version} is available.");
-            if (_active) Offer(L.T("Update available"), announcement, L.T("Update now"), InstallAsync);
+            if (_active)
+            {
+                _offer = new BetaUpdateDialog(activity, version, BetaUpdatePolicy.OfferedNotes(result));
+                _offer.Show(InstallAsync);
+            }
             else _checkOnResume = true;
             return;
         }
@@ -97,17 +103,14 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
 
     private async Task InstallAsync()
     {
-        if (!_active || _busy) return;
+        if (!_active || _busy || _offer is not { IsShowing: true } offer) return;
         _busy = true;
         string? result = null;
         try
         {
-            var progress = new AlertDialog.Builder(activity);
-            progress.SetTitle(L.T("Downloading update…"));
-            progress.SetView(new Android.Widget.ProgressBar(activity));
-            _message = progress.Show();
+            var receiver = offer.BeginDownload();
             activity.Updates.ExternalFlow = true;
-            using var status = await BetaDistribution.Install()!.AsAsync<Java.Lang.String>();
+            using var status = await BetaDistribution.Install(receiver)!.AsAsync<Java.Lang.String>();
             result = status?.ToString();
         }
         catch (OperationCanceledException) { return; }
@@ -120,7 +123,8 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
         {
             activity.Updates.ExternalFlow = false;
             _busy = false;
-            _message?.Dismiss();
+            offer.Dismiss();
+            _offer = null;
         }
         // A cached release can expire while the offer is open.
         if (result == "UPDATE_NOT_AVAILABLE") await CheckAsync();

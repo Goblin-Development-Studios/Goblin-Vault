@@ -32,5 +32,5 @@ After sign-in, Goblin Vault checks on launch and each time you return from the b
 
 1. Open the app without visiting Settings. Check that a single popup names the available version and build. Tap **Later**. The bell should show messages and release notes without an installer card.
 2. Immediately switch apps and return. Expect the offer again. The version and build in **Settings → About** should still describe the installed APK.
-3. Tap **Update now**. Test cancellation in Android and check that the installer does not reopen on its own. Reopen the app and confirm installation. Verify the version and vault entries after restart.
+3. Starting from 0.9.34, check that the popup displays the Firebase release notes once. Tap **Update now**. The same window should show progress in MB and a percentage when the file size is known. **Hide progress** dismisses the window while the download continues. Test cancellation in Android and check that the installer does not reopen on its own. Reopen the app and confirm installation. Verify the version and vault entries after restart.
 4. Check that opening the current build or opening offline keeps the vault usable without an alert. Open the bell → **Updates** offline. Confirm that the installed and skipped versions have readable notes and marking one read survives an app restart.

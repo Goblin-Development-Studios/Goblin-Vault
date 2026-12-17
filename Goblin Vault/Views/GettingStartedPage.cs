@@ -44,7 +44,7 @@ internal sealed class GettingStartedPage : VaultPage
         new("Notifications", "Tap the bell to preview messages. Filter by type or search, then open a message for the full text, pictures or invitation. Mark all as read applies to the whole inbox.", () => new OverviewPage(), "inbox-bell"),
         new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites"),
 #if ANDROID && FIREBASE_BETA
-        new("About", "Settings → About shows your version. Read release notes under the bell → Updates. Sign in once with your invited Google account and Goblin Vault will offer updates when you open it. Confirm in Android or choose Later.", () => new AboutPage(), "about-version"),
+        new("About", "Settings → About shows your version. Sign in once with your invited Google account. When an update appears, read the notes and choose Update now or Later. You can hide the download progress. Confirm installation in Android. Find past releases under the bell → Updates.", () => new AboutPage(), "about-version"),
 #else
         new("About", "Settings → About shows your installed version and release notes. You can also read what changed under the bell → Updates.", () => new AboutPage(), "about-version"),
 #endif

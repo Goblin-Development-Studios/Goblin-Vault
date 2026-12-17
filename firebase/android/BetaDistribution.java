@@ -1,5 +1,7 @@
 package com.imperium.goblinvault.beta;
 
+import android.os.Bundle;
+import android.os.ResultReceiver;
 import com.google.android.gms.tasks.Task;
 import com.google.firebase.appdistribution.AppDistributionRelease;
 import com.google.firebase.appdistribution.FirebaseAppDistribution;
@@ -35,12 +37,20 @@ public final class BetaDistribution {
             if (!task.isSuccessful()) return status(task);
             AppDistributionRelease release = task.getResult();
             if (release == null || release.getVersionCode() <= installedBuild) return "UPDATE_NOT_AVAILABLE";
-            return "AVAILABLE:" + release.getDisplayVersion() + " (" + release.getVersionCode() + ")";
+            String notes = release.getReleaseNotes();
+            return "AVAILABLE:" + release.getDisplayVersion() + " (" + release.getVersionCode() + ")"
+                    + (notes == null ? "" : "\n" + notes);
         });
     }
 
-    public static Task<String> install() {
+    public static Task<String> install(ResultReceiver receiver) {
         // Firebase installs the release cached by checkForNewRelease.
-        return FirebaseAppDistribution.getInstance().updateApp().continueWith(BetaDistribution::status);
+        return FirebaseAppDistribution.getInstance().updateApp().addOnProgressListener(progress -> {
+            Bundle data = new Bundle();
+            data.putLong("downloaded", progress.getApkBytesDownloaded());
+            data.putLong("total", progress.getApkFileTotalBytes());
+            data.putString("status", progress.getUpdateStatus().name());
+            receiver.send(0, data);
+        }).continueWith(BetaDistribution::status);
     }
 }

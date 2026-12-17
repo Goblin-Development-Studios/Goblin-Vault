@@ -4,7 +4,7 @@
         <!-- These SDK activities extend AppCompatActivity. They do not inherit
              the theme on MAUI's MainActivity when Android opens a new screen. -->
         <activity android:name="com.google.firebase.appdistribution.impl.InstallActivity"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
+                  android:theme="@style/VaultInstallerTheme" />
         <activity android:name="com.google.firebase.appdistribution.impl.SignInResultActivity"
                   android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
     </application>

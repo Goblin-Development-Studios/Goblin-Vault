@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.34 · Private Android beta · 17 December 2026
+
+- **Beta updates** now show the new version, release notes and download progress in one window. You can hide progress and keep using Goblin Vault. Android asks you to confirm installation.
+- **Starting with your next update**, the progress bar shows the percentage and megabytes downloaded when Firebase reports the file size.
+
 ## 0.9.33 · Private Android beta · 17 December 2026
 
 - **Update test** for the private Firebase beta. This build keeps the same update prompt, download and Android installation steps as 0.9.32.
