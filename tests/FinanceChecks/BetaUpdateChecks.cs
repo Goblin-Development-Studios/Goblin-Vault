@@ -29,9 +29,9 @@ internal static class BetaUpdateChecks
         check(Message("UPDATE_NOT_AVAILABLE", true) == null && Message("UPDATE_NOT_AVAILABLE", false) == null,
             "No up-to-date popup on launch or after sign-in");
         var history = ReleaseHistory.Notes;
-        var versions = new[] { "0.9.32", "0.9.31", "0.9.30", "0.9.29" };
+        var versions = new[] { "0.9.33", "0.9.32", "0.9.31", "0.9.30", "0.9.29" };
         check(history.Where(n => versions.Contains(n.Version.ToString())).Select(n => n.Version.ToString()).SequenceEqual(versions),
-            "Include the four consecutive beta releases in the offline history, latest first");
+            "Include consecutive beta releases in the offline history, latest first");
         check(history.Single(n => n.Version.ToString() == "0.9.31").PublishedId == "7a4558566d7e2bc5f90b39f7225ce71c",
             "Release IDs match the Firebase publisher's SHA-256 prefix");
         foreach (var language in new[] { "de", "it" })

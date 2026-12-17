@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.33 · Private Android beta · 17 December 2026
+
+- **Update test** for the private Firebase beta. This build keeps the same update prompt, download and Android installation steps as 0.9.32.
+
 ## 0.9.32 · Android beta · 17 December 2026
 
 - **Automatic updates** appear when you open or return to the Firebase beta. Choose Update now and confirm in Android, or choose Later to be reminded next time.
