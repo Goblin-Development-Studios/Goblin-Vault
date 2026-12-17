@@ -14,7 +14,7 @@ public partial class AppShell : Shell
 #endif
         Routing.RegisterRoute("income-settings", typeof(Views.IncomeSettingsPage));
         Routing.RegisterRoute("spending-period", typeof(Views.SpendingPeriodPage));
-        Routing.RegisterRoute("fixed-cost-settings", typeof(Views.FixedCostSettingsPage));
+        Routing.RegisterRoute("about", typeof(Views.AboutPage));
         Routing.RegisterRoute("optional-plans", typeof(Views.OptionalPlansPage));
         Routing.RegisterRoute("regional-settings", typeof(Views.RegionalSettingsPage));
         Routing.RegisterRoute("categories", typeof(Views.CategoriesPage));

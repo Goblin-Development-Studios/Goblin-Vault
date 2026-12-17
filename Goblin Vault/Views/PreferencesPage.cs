@@ -51,9 +51,6 @@ public sealed class AccountPage : FinancePage
         _copy.IsEnabled = Community.Current.Code.Length > 0;
         _copy.AutomationId = "account-public-id";
         body.Add(Card(Info(Text(L.T("Vault ID"),17,bold:true),L.T("Give this ID to someone who wants to invite you. Only accept invitations from people you know.")),_code,_copy));
-#if ANDROID
-        if (MainActivity.UpdatesEnabled) body.Add(AndroidUpdateCard.Create());
-#endif
 #if WINDOWS
         var approval = Button(L.T("Copy PC approval code"), async () => {
             await Clipboard.Default.SetTextAsync(Community.Current.ApprovalCode());

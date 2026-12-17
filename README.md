@@ -4,7 +4,7 @@
 
 Goblin Vault is a personal finance app for Android and Windows from **Goblin Development Studios**. It started with a spreadsheet and one everyday question. *After the bills, how much can I spend until payday?*
 
-[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.31/goblin_vault_0.9.31.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.31)
+[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.32/goblin_vault_0.9.32.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.32)
 
 ## A payday-to-payday view
 
@@ -52,7 +52,7 @@ dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android --no
 
 ## Android updates
 
-Use the APK above for manual updates. If you’re testing [Firebase update prompts](docs/firebase-distribution.md), install the private build once from your invitation and sign in with your Google tester account. Goblin Vault checks for updates when you open the app or return from the background. When a new build is available, tap **Update now** and confirm in Android. If you choose **Later**, find the offer under the bell → **Updates** or reopen the app. Keep your existing installation when updating. The [Google Play testing guide](docs/google-play.md) covers the planned move to Play, local checks and signing keys.
+Use the APK above for manual updates. If you’re testing [Firebase update prompts](docs/firebase-distribution.md), install the private build once from your invitation and sign in with your Google tester account. Goblin Vault checks for updates when you open the app or return from the background. When a new build is available, tap **Update now** and confirm in Android. If you choose **Later**, the offer returns next time you open the app. **Settings → About** shows the installed version and build. Read release notes there or under the bell → **Updates**, including versions you skipped. Keep your existing installation when updating. The [Google Play testing guide](docs/google-play.md) covers the planned move to Play, local checks and signing keys.
 
 ## How it’s made
 

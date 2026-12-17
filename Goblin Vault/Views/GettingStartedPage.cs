@@ -43,10 +43,10 @@ internal sealed class GettingStartedPage : VaultPage
         new("Share account", "Copy your Vault ID in Settings → Account. In Capital, choose Share account and paste the other tester’s ID. Once accepted, a small group icon marks the account. Both can edit entries. Choose Account appearance on a joined account to set your own color and icon.", () => new AccountPage(), "account-public-id"),
         new("Notifications", "Tap the bell to preview messages. Filter by type or search, then open a message for the full text, pictures or invitation. Mark all as read applies to the whole inbox.", () => new OverviewPage(), "inbox-bell"),
         new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites"),
-#if ANDROID
-        .. MainActivity.UpdatesEnabled
-            ? new GuideStep[] { new(MainActivity.UpdateTitle, MainActivity.UpdateGuide, () => new OverviewPage(), "inbox-bell") }
-            : Array.Empty<GuideStep>()
+#if ANDROID && FIREBASE_BETA
+        new("About", "Settings → About shows your version. Read release notes under the bell → Updates. Sign in once with your invited Google account and Goblin Vault will offer updates when you open it. Confirm in Android or choose Later.", () => new AboutPage(), "about-version"),
+#else
+        new("About", "Settings → About shows your installed version and release notes. You can also read what changed under the bell → Updates.", () => new AboutPage(), "about-version"),
 #endif
     ];
 

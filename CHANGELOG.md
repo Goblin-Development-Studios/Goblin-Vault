@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.32 · Android beta · 17 December 2026
+
+- **Automatic updates** appear when you open or return to the Firebase beta. Choose Update now and confirm in Android, or choose Later to be reminded next time.
+- **Notifications → Updates** shows release notes from 0.9.29 onward, including versions you skipped. You can read them offline. We removed the manual update buttons.
+- **Settings → About** shows your installed version, build number and release history. Manage fixed costs under Plans → Fixed costs. Your monthly targets are under Settings → Savings & spending limits.
+
 ## 0.9.31 · Android beta · 17 December 2026
 
 - **Private beta updates** fix a crash that stopped Android from showing the installation prompt after a download. The Firebase installer and sign-in screens now use the Android theme they require.

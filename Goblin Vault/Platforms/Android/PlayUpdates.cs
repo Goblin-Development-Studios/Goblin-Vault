@@ -76,7 +76,7 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
         };
     }
 
-    public async Task CheckAsync(bool manual = false)
+    private async Task CheckAsync(bool retryRequiredUpdate = false)
     {
         if (!_active || _busy || _dialog?.IsShowing == true) return;
         _busy = true;
@@ -93,13 +93,7 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
             var state = State(info);
             var action = PlayUpdatePolicy.Decide(state, info.UpdatePriority(),
                 info.IsUpdateTypeAllowed(AppUpdateType.Flexible), info.IsUpdateTypeAllowed(AppUpdateType.Immediate),
-                manual);
-            activity.Updates.Available = action switch
-            {
-                PlayUpdateAction.Flexible or PlayUpdateAction.Immediate => L.T("Update available"),
-                PlayUpdateAction.Restart => L.T("Update ready"),
-                _ => null
-            };
+                retryRequiredUpdate);
             switch (action)
             {
                 case PlayUpdateAction.Immediate:
@@ -109,8 +103,6 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
                     activity.Updates.ExternalFlow = true;
                     var result = await _manager.StartUpdateFlow(info, activity, options!)!.AsAsync<Java.Lang.Integer>();
                     if (required && result?.IntValue() != (int)Result.Ok) RequireRetry();
-                    else if (result?.IntValue() == (int)Result.Ok) activity.Updates.Available = null;
-                    else if (manual && result?.IntValue() != (int)Result.Canceled) Unavailable();
                     break;
                 case PlayUpdateAction.Restart:
                     var restart = Dialog(L.T("Update ready"),
@@ -118,12 +110,6 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
                     restart.SetPositiveButton(L.T("Restart now"), async (_, _) => await CompleteAsync());
                     restart.SetNegativeButton(L.T("Later"), (_, _) => { });
                     _dialog = restart.Show();
-                    break;
-                case PlayUpdateAction.Current:
-                    Message(L.T("Goblin Vault is up to date."));
-                    break;
-                case PlayUpdateAction.Downloading:
-                    Message(L.T("Google Play is downloading the update."));
                     break;
                 case PlayUpdateAction.Unavailable:
                     Unavailable();
@@ -134,7 +120,7 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
         {
             // Play may be offline or the signed-in account may not own this app.
             System.Diagnostics.Debug.WriteLine($"Play update check failed: {error.GetType().Name}");
-            if (manual) Unavailable();
+            if (retryRequiredUpdate) Unavailable();
         }
         finally
         {
@@ -167,7 +153,7 @@ internal sealed class PlayUpdates(MainActivity activity) : Java.Lang.Object, IIn
         {
             _retryRequired = false;
             _dialog = null;
-            _ = CheckAsync(manual: true);
+            _ = CheckAsync(retryRequiredUpdate: true);
         });
         retry.SetNegativeButton(L.T("Close app"), (_, _) => activity.Finish());
         _dialog = retry.Show();

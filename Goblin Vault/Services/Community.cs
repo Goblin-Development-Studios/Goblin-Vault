@@ -7,26 +7,6 @@ using Goblin_Vault.Models;
 
 namespace Goblin_Vault.Services;
 
-internal record InboxMessage(string Id, string Category, string Kind, long At, bool Read = false,
-    string? Room = null, string? Sender = null, string? Title = null, string? Body = null, int Pictures = 0,
-    string? Thumbnail = null)
-{
-    public string Heading => Kind switch {
-        "invited" => L.T("Account invitation"), "accepted" => L.T("Invitation accepted"),
-        "declined" => L.T("Invitation declined"), "removed" => L.T("Sharing stopped"),
-        "changed" => L.T("Shared account activity"), _ => Title ?? L.T("App updates")
-    };
-
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string Description => Kind switch {
-        "invited" => L.T("You were invited to manage an account together."),
-        "accepted" => L.T("You can now both add and edit entries."),
-        "declined" => L.T("The other person declined your invitation."),
-        "removed" => L.T("You no longer share this account."),
-        "changed" => L.T("An entry in your shared account changed."),
-        _ => Body ?? ""
-    };
-}
 internal record RoomLink(string Id, bool Owner, string? Other, bool Accepted, string? Invite, int Version, string? Wrapped);
 internal record SharedRoom(RoomLink Link, SharedStatement Source, Dictionary<string,SharedEntry?> Edits)
 {
@@ -62,6 +42,23 @@ internal sealed partial class Community
     internal string DisplayCode => Code.Length == 0 ? Status : SharingCrypto.Format(Code);
     internal string Status { get; private set; } = Configured ? L.T("Connecting your account…") : L.T("Sharing and notifications are not configured yet.");
     internal InboxMessage[] Messages { get; private set; } = [];
+    // Local release notes never enter the encrypted remote cache or push delivery.
+    private readonly string historyKey = "release-reads-" + Path.GetFileName(AccountData.DirectoryPath);
+    private HashSet<string>? historyReads;
+    private HashSet<string> HistoryReads
+    {
+        get
+        {
+            if (historyReads != null) return historyReads;
+            if (Preferences.Default.ContainsKey(historyKey))
+                return historyReads = Preferences.Default.Get(historyKey, "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            // On first use, only the latest release has a red dot. Keep all skipped versions on later upgrades.
+            historyReads = ReleaseHistory.Notes.Skip(1).Select(n => n.Id).ToHashSet();
+            Preferences.Default.Set(historyKey, string.Join(',', historyReads));
+            return historyReads;
+        }
+    }
+    internal InboxMessage[] Inbox => ReleaseHistory.Merge(Messages, HistoryReads);
     internal RoomLink[] Links { get; private set; } = [];
     internal Dictionary<string, SharedRoom> Rooms { get; private set; } = [];
     internal event EventHandler? Changed;
@@ -235,11 +232,20 @@ internal sealed partial class Community
     }
     internal void Read(params string[] ids)
     {
-        foreach (var id in ids) pendingReads.Add(id);
-        Messages = Messages.Select(m => pendingReads.Contains(m.Id) ? m with { Read = true } : m).ToArray();
-        Save();
+        bool local = false, remote = false;
+        foreach (var id in ids)
+        {
+            if (id.StartsWith("release-", StringComparison.Ordinal)) local |= HistoryReads.Add(id);
+            else remote |= pendingReads.Add(id);
+        }
+        if (local) Preferences.Default.Set(historyKey, string.Join(',', HistoryReads));
+        if (remote)
+        {
+            Messages = Messages.Select(m => pendingReads.Contains(m.Id) ? m with { Read = true } : m).ToArray();
+            Save();
+        }
         Changed?.Invoke(this,EventArgs.Empty);
-        if (Active) _ = RefreshAsync();
+        if (remote && Active) _ = RefreshAsync();
     }
     internal async Task<byte[][]> Pictures(string id) =>
         (await Send(new { op="post",id })).GetProperty("images").Deserialize<byte[][]>() ?? [];

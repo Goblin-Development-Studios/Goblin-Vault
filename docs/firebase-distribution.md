@@ -26,11 +26,11 @@ dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android --no
 
 Run the installer check on the actual private APK before distribution as well. Firebase starts separate Android activities after sign-in and after download. Both need an AppCompat theme. If an older build crashes after the progress bar finishes, open the Firebase tester page in the phone browser, download the newer private APK and choose **Update**. Keep the installed app and its local data. If Android asks to uninstall, stop and check the package and signing certificate.
 
-For a live test, use an explicitly requested private APK with the real Android Firebase configuration. Start with one tester and a disposable vault. Install the first compatible build from the invitation. On first launch, Goblin Vault offers tester sign-in. If dismissed, open the bell → **Updates → Sign in**. The walkthrough highlights the bell. Signing into Firebase App Distribution leaves the vault login unchanged.
+For a live test, use an explicitly requested private APK with the real Android Firebase configuration. Start with one tester and a disposable vault. Install the first compatible build from the invitation. On first launch, Goblin Vault offers tester sign-in. If dismissed, leave the app and reopen it for another sign-in prompt. The walkthrough highlights your version in **Settings → About**. Signing into Firebase App Distribution leaves the vault login unchanged.
 
 After sign-in, Goblin Vault checks on launch and each time you return from the background. Test with a second, higher version code distributed to the same tester.
 
-1. Open the app without visiting Settings. Check that a single popup names the available version and build. Tap **Later**. The offer should remain in **All** and **Updates** under the bell, separate from unread messages.
-2. Immediately switch apps and return. Expect the offer again. Dismiss it and tap **View update** in **Updates** to bring it back. **Check for updates** is available even when the inbox is empty. The Account page also offers a manual check.
+1. Open the app without visiting Settings. Check that a single popup names the available version and build. Tap **Later**. The bell should show messages and release notes without an installer card.
+2. Immediately switch apps and return. Expect the offer again. The version and build in **Settings → About** should still describe the installed APK.
 3. Tap **Update now**. Test cancellation in Android and check that the installer does not reopen on its own. Reopen the app and confirm installation. Verify the version and vault entries after restart.
-4. Check that opening the current build or opening offline keeps the vault usable without an alert. An explicit offline check should report the connection problem.
+4. Check that opening the current build or opening offline keeps the vault usable without an alert. Open the bell → **Updates** offline. Confirm that the installed and skipped versions have readable notes and marking one read survives an app restart.

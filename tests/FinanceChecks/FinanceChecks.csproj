@@ -39,6 +39,9 @@
     <Compile Include="../../Goblin Vault/Services/PlayUpdatePolicy.cs" />
     <Compile Include="../../Goblin Vault/Services/BetaUpdatePolicy.cs" />
     <Compile Include="../../Goblin Vault/Services/UpdateSession.cs" />
+    <Compile Include="../../Goblin Vault/Services/InboxMessage.cs" />
+    <Compile Include="../../Goblin Vault/Services/ReleaseHistory.cs" />
+    <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="Goblin_Vault.CHANGELOG.md" />
     <Compile Include="../../Goblin Vault/Models/Category.cs" Link="Category.cs" />
     <Compile Include="../../Goblin Vault/Services/AccountActivity.cs" />
     <Compile Include="../../Goblin Vault/Services/ActivityLedger.cs" />

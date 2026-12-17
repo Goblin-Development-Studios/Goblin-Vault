@@ -125,7 +125,7 @@ public class VaultPage : ContentPage
     private void InboxChanged(object? sender, EventArgs args)
     {
         if (_community == null) return;
-        _badge.IsVisible = _community.Messages.Any(m => !m.Read);
+        _badge.IsVisible = _community.Inbox.Any(m => !m.Read);
         SemanticProperties.SetDescription(_bell,L.T(_badge.IsVisible ? "Unread notifications" : "Notifications"));
         ToolTipProperties.SetText(_bell,L.T("Notifications"));
         _inbox?.Render();

@@ -8,7 +8,8 @@ internal sealed partial class NotificationPanel : Grid
     private static string When(InboxMessage message)
     {
         var time = DateTimeOffset.FromUnixTimeMilliseconds(message.At).LocalDateTime;
-        return L.Date(DateOnly.FromDateTime(time)) + "  ·  " + time.ToString("HH:mm");
+        var date = L.Date(DateOnly.FromDateTime(time));
+        return message.IsReleaseNote ? date : date + "  ·  " + time.ToString("HH:mm");
     }
 
     internal static async Task Open(VaultPage owner,InboxMessage message)

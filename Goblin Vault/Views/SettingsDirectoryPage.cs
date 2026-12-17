@@ -21,14 +21,14 @@ public sealed class SettingsDirectoryPage : FinancePage
         (null, [new("Expense categories", AppIcons.Categories, "categories", () => new CategoriesPage())]),
         ("Monthly planning", [
             new("Income", AppIcons.Income, "income-settings", () => new IncomeSettingsPage()),
-            new("Fixed costs", AppIcons.Expenses, "fixed-cost-settings", () => new FixedCostSettingsPage()),
             new("Spending period", AppIcons.Month, "spending-period", () => new SpendingPeriodPage()),
-            new("Optional plans", AppIcons.Plans, "optional-plans", () => new OptionalPlansPage())]),
+            new("Savings & spending limits", AppIcons.Plans, "optional-plans", () => new OptionalPlansPage())]),
         ("Account & preferences", [
             new("Account", AppIcons.Account, "account", () => new AccountPage()),
             new("Notifications", AppIcons.Bell, "notifications", () => new NotificationSettingsPage()),
             new("Language & region", AppIcons.Region, "regional-settings", () => new RegionalSettingsPage())]),
-        (null, [new("Getting started", AppIcons.Help, "guide", null)])
+        (null, [new("Getting started", AppIcons.Help, "guide", null),
+            new("About", AppIcons.Info, "about", () => new AboutPage())])
     ];
 
 #if WINDOWS

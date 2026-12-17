@@ -11,7 +11,7 @@ public class RecurringSettingsPage : FinancePage
     private DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private readonly RecurringItemKind? _kind;
     private readonly bool _subscriptions;
-    private string SectionTitle => L.T(_subscriptions ? "Subscriptions" : _kind == RecurringItemKind.Income ? "Income" : _kind == RecurringItemKind.FixedCost ? "Fixed costs" : "Optional plans");
+    private string SectionTitle => L.T(_subscriptions ? "Subscriptions" : _kind == RecurringItemKind.Income ? "Income" : _kind == RecurringItemKind.FixedCost ? "Fixed costs" : "Savings & spending limits");
     public RecurringSettingsPage(RecurringItemKind? kind, bool subscriptions = false)
     {
         _kind = kind;
@@ -25,7 +25,7 @@ public class RecurringSettingsPage : FinancePage
         Prepare(this, SectionTitle);
         var body = Body();
         if (IsSettingsSection) body.MaximumWidthRequest = 840;
-        AddInfoHeading(body, _subscriptions ? L.T("Subscription costs") : _kind == RecurringItemKind.Income ? L.T("Usual income") : _kind == RecurringItemKind.FixedCost ? L.T("Usual fixed costs") : L.T("Optional plans"),
+        AddInfoHeading(body, _subscriptions ? L.T("Subscription costs") : _kind == RecurringItemKind.Income ? L.T("Usual income") : _kind == RecurringItemKind.FixedCost ? L.T("Usual fixed costs") : L.T("Savings & spending limits"),
             L.T(_kind is not null ? "Adjust an individual month on Home or in Analytics → Year." : "Changes apply from the selected month. Earlier months keep their values."));
         if (_store.Error.Length > 0) body.Add(Text(_store.Error, 14, Colors.DarkRed));
         body.Add(PeriodNavigation(L.Month(_month),
@@ -42,7 +42,7 @@ public class RecurringSettingsPage : FinancePage
         }
         else if (_kind == RecurringItemKind.FixedCost) AddItems(body, RecurringItemKind.FixedCost, L.T("Fixed costs"), L.T("+ Add fixed cost"), L.T("Use fixed costs for rent or insurance. Move renewing services to Subscriptions under Edit / history."));
         var month = _store.ForMonth(_month);
-        if (_kind is null) body.Add(Card(Info(Text(L.T("Optional plans"), 20, bold: true), L.T("You can track expenses and prepare for bills without setting a spending budget.")),
+        if (_kind is null) body.Add(Card(Info(Text(L.T("Optional saving & spending plans"), 20, bold: true), L.T("You can track expenses and prepare for bills without setting a spending budget.")),
             Text(L.F($"Goal saving: {Money(month.GoalSaving)} / month · Everyday spending budget: {(month.OptionalBudget > 0 ? Money(month.OptionalBudget) : L.T("Off"))}"), 14, Muted),
             Button(L.T("Edit optional plans"), EditPreferences)));
         PageBody = Scroll(body);
@@ -303,7 +303,6 @@ public sealed class CategoriesPage : FinancePage
 }
 
 public sealed class IncomeSettingsPage : RecurringSettingsPage { public IncomeSettingsPage() : base(RecurringItemKind.Income) { } }
-public sealed class FixedCostSettingsPage : RecurringSettingsPage { public FixedCostSettingsPage() : base(RecurringItemKind.FixedCost) { } }
 public sealed class PlannedCostsPage : RecurringSettingsPage
 {
     protected override string SectionRoute => "fixed";

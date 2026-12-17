@@ -73,6 +73,10 @@ For delivery while the app is closed, follow the [Windows App SDK push guide](ht
 
 ## Announcements
 
+Goblin Vault includes the last 50 dated releases from `CHANGELOG.md` starting with 0.9.29. Keep the version, edition and English date in the existing heading format and write each change as a single bullet. The app shows these notes in **Settings → About** and the notification feed even when offline. The first visit marks older history as read. Reading a bundled note only updates local preferences for that account.
+
+Use the exact release version without a leading `v` when publishing an illustrated post. Its ID lets the inbox replace the matching bundled note with the published message and its cloud read status. Bundled notes do not send push alerts.
+
 Use an authorized publisher with Google Application Default Credentials scoped to the intended project. Keep draft files outside the deployed functions directory. The JSON file takes a unique version, title, plain-text body and zero to three PNG or JPEG paths relative to the file. Each picture can be up to 200,000 bytes.
 
 ```json

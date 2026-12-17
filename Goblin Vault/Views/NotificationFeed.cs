@@ -53,13 +53,6 @@ internal sealed partial class NotificationPanel
             panel.WidthRequest = Math.Max(1,Math.Min(476,Width - 24));
             panel.HeightRequest = Math.Max(1,Height < 480 ? Height - 16 : compact ? Height * .75 : Math.Min(660,Height * .83));
         };
-#if ANDROID
-        if (MainActivity.UpdatesEnabled && Platform.CurrentActivity is MainActivity main)
-        {
-            Loaded += (_, _) => { main.Updates.Changed += Render; Render(); };
-            Unloaded += (_, _) => main.Updates.Changed -= Render;
-        }
-#endif
         Render();
     }
 
@@ -129,8 +122,9 @@ internal sealed partial class NotificationPanel
         label.VerticalOptions = LayoutOptions.Center;
         SemanticProperties.SetDescription(all,label.Text);
         all.CheckedChanged += (_,e) => {
-            if (e.Value && community.Messages.Any(m=>!m.Read))
-                community.Read(community.Messages.Where(m=>!m.Read).Select(m=>m.Id).ToArray());
+            if (!e.Value) return;
+            var ids = community.Inbox.Where(m => !m.Read).Select(m => m.Id).ToArray();
+            if (ids.Length > 0) community.Read(ids);
         };
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_,_) => { if (all.IsEnabled) all.IsChecked = true; };
@@ -150,21 +144,14 @@ internal sealed partial class NotificationPanel
         _ = feed.ScrollToAsync(0,0,false);
     }
 
-    private bool showingUpdate;
     internal void Render()
     {
-        var messages = community.Messages;
+        var messages = community.Inbox;
         var today = DateOnly.FromDateTime(DateTime.Today);
         var term = search.Text?.Trim() ?? "";
-        var showUpdate = false;
-#if ANDROID
-        showUpdate = MainActivity.UpdatesEnabled && Platform.CurrentActivity is MainActivity main &&
-            main.Updates.ShowInInbox(selected, term);
-#endif
         // An idle sync must not rebuild the list or move the reader's scroll position.
-        if (showUpdate == showingUpdate && lastDate == today && lastStatus == community.Status &&
+        if (lastDate == today && lastStatus == community.Status &&
             lastMessages != null && lastMessages.SequenceEqual(messages)) return;
-        showingUpdate = showUpdate;
         lastDate = today;
         lastStatus = community.Status;
         lastMessages = messages;
@@ -181,11 +168,8 @@ internal sealed partial class NotificationPanel
             (term.Length == 0 || m.Heading.Contains(term,StringComparison.CurrentCultureIgnoreCase) ||
              m.Description.Contains(term,StringComparison.CurrentCultureIgnoreCase))).ToArray();
         list.Clear();
-#if ANDROID
-        if (showUpdate) list.Add(AndroidUpdateCard.Create(inbox: true));
-#endif
-        if (lastStatus != "") list.Add(Card(Text(lastStatus,14,Muted)));
-        if (!showUpdate && visible.Length == 0 && (messages.Length != 0 || lastStatus == "")) {
+        if (lastStatus != "" && selected != "updates") list.Add(Card(Text(lastStatus,14,Muted)));
+        if (visible.Length == 0 && (messages.Length != 0 || lastStatus == "" || selected == "updates")) {
             var empty = Text(L.T(messages.Length == 0 ? "No notifications yet." : "No matching notifications."),15,Muted);
             empty.HorizontalTextAlignment = TextAlignment.Center;
             var blank = Stack(new Image { Source=AppIcons.Source(AppIcons.Inbox,Green,30),HeightRequest=34 },empty);
@@ -204,7 +188,7 @@ internal sealed partial class NotificationPanel
                 list.Add(group);
                 previous = section;
             } else list.Add(new BoxView { HeightRequest=1, Color=Line, Margin=new Thickness(56,0,8,0) });
-            list.Add(Row(m,age < 2 ? time.ToString("HH:mm") : When(m)));
+            list.Add(Row(m,age < 2 && !m.IsReleaseNote ? time.ToString("HH:mm") : When(m)));
         }
         if (visible.Length > limit) list.Add(Button(L.T("Load more"),() => {
             limit += PageSize;

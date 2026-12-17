@@ -8,20 +8,10 @@ namespace Goblin_Vault;
 
 internal sealed class FirebaseBetaUpdates(MainActivity activity)
 {
-    private bool _active, _busy, _offeredSignIn, _checkOnResume;
+    private bool _active, _busy, _checkOnResume;
     private AlertDialog? _message;
 
     public static bool Enabled => FirebaseClientConfiguration.Current.AndroidAppId.Length > 0;
-
-    public static string CheckStatus()
-    {
-        try { return BetaUpdatePolicy.Status(BetaDistribution.IsSignedIn); }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Firebase tester status unavailable: {ex.GetType().Name}");
-            return BetaUpdatePolicy.Status(null);
-        }
-    }
 
     public void Resume(bool opening)
     {
@@ -41,7 +31,7 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
         _message?.Dismiss();
     }
 
-    public async Task CheckAsync(bool manual = false)
+    private async Task CheckAsync(bool signInRequested = false)
     {
         if (!_active || _busy || _message?.IsShowing == true) return;
         _busy = true;
@@ -50,21 +40,16 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
         {
             if (!BetaDistribution.IsSignedIn)
             {
-                activity.Updates.Available = null;
-                if (!manual)
+                if (!signInRequested)
                 {
-                    if (!_offeredSignIn)
-                    {
-                        _offeredSignIn = true;
-                        Offer(L.T(BetaUpdatePolicy.Title), L.T(BetaUpdatePolicy.SignIn), L.T("Sign in"),
-                            () => CheckAsync(manual: true));
-                    }
+                    // A dismissed sign-in can be retried on the next real opening.
+                    Offer(L.T(BetaUpdatePolicy.Title), L.T(BetaUpdatePolicy.SignIn), L.T("Sign in"),
+                        () => CheckAsync(signInRequested: true));
                     return;
                 }
                 activity.Updates.ExternalFlow = true;
                 using var signIn = await BetaDistribution.SignIn()!.AsAsync<Java.Lang.String>();
                 activity.Updates.ExternalFlow = false;
-                activity.Updates.Notify();
                 if (signIn?.ToString() != "OK")
                 {
                     ShowResult(signIn?.ToString(), true);
@@ -77,11 +62,7 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
             var build = long.Parse(AppInfo.Current.BuildString, System.Globalization.CultureInfo.InvariantCulture);
             using var status = await BetaDistribution.Check(build)!.AsAsync<Java.Lang.String>();
             result = status?.ToString();
-            if (result == "AUTHENTICATION_FAILURE")
-            {
-                BetaDistribution.SignOut();
-                activity.Updates.Notify();
-            }
+            if (result == "AUTHENTICATION_FAILURE") BetaDistribution.SignOut();
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex)
@@ -97,14 +78,11 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
         if (BetaUpdatePolicy.OfferedVersion(result) is { } version)
         {
             var announcement = L.F($"Goblin Vault {version} is available.");
-            activity.Updates.Available = announcement;
             if (_active) Offer(L.T("Update available"), announcement, L.T("Update now"), InstallAsync);
             else _checkOnResume = true;
             return;
         }
-        if (result is "UPDATE_NOT_AVAILABLE" or "AUTHENTICATION_FAILURE")
-            activity.Updates.Available = null;
-        ShowResult(result, manual);
+        ShowResult(result, signInRequested);
     }
 
     private void Offer(string title, string text, string accept, Func<Task> proceed)
@@ -144,15 +122,15 @@ internal sealed class FirebaseBetaUpdates(MainActivity activity)
             _busy = false;
             _message?.Dismiss();
         }
-        // A cached release can expire while the offer is open. Recheck before claiming it's current.
-        if (result == "UPDATE_NOT_AVAILABLE") await CheckAsync(manual: true);
+        // A cached release can expire while the offer is open.
+        if (result == "UPDATE_NOT_AVAILABLE") await CheckAsync();
         else ShowResult(result, true);
     }
 
-    private void ShowResult(string? result, bool manual)
+    private void ShowResult(string? result, bool userInitiated)
     {
         if (!_active || activity.IsFinishing || activity.IsDestroyed ||
-            BetaUpdatePolicy.Message(result, manual) is not { } text) return;
+            BetaUpdatePolicy.Message(result, userInitiated) is not { } text) return;
         var dialog = new AlertDialog.Builder(activity);
         dialog.SetTitle(L.T(BetaUpdatePolicy.Title));
         dialog.SetMessage(L.T(text));

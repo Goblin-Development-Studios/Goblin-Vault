@@ -28,8 +28,8 @@
 		<ApplicationId>com.imperium.goblinvault</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>0.9.31</ApplicationDisplayVersion>
-		<ApplicationVersion>41</ApplicationVersion>
+		<ApplicationDisplayVersion>0.9.32</ApplicationDisplayVersion>
+		<ApplicationVersion>42</ApplicationVersion>
 		<!-- NuGet needs the same version even while Visual Studio evaluates targets
 		     whose MAUI package imports have not been restored yet. -->
 		<Version>$(ApplicationDisplayVersion)</Version>
@@ -83,6 +83,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<AssemblyMetadata Include="GoblinVaultBuild" Value="$(ApplicationVersion)" />
+		<EmbeddedResource Include="../CHANGELOG.md" LogicalName="Goblin_Vault.CHANGELOG.md" />
 		<EmbeddedResource Include="$(FirebaseClientFile)" LogicalName="Goblin_Vault.firebase-client.json" />
 		<EmbeddedResource Include="../firebase/receipt-model/receipt-model-v1.json" LogicalName="Goblin_Vault.receipt-model-v1.json" />
 		<EmbeddedResource Include="Resources\Localization\*.json" LogicalName="Goblin_Vault.Localization.%(Filename).json" />

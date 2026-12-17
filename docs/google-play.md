@@ -4,7 +4,7 @@ The current APK uses the Android debug certificate. Keep that key available for 
 
 ## What is ready before registration
 
-The package is `com.imperium.goblinvault`. Both variants of beta 0.9.31 use version code 41. The beta signing certificate has SHA-256 fingerprint `4E9FD7225DDED04E9AF5FB87C769AE7E853303DBA8B61C2959426DD3868EE981`. A Play prompt cannot change the signing certificate on an installed app.
+The package is `com.imperium.goblinvault`. Both variants of beta 0.9.32 use version code 42. The beta signing certificate has SHA-256 fingerprint `4E9FD7225DDED04E9AF5FB87C769AE7E853303DBA8B61C2959426DD3868EE981`. A Play prompt cannot change the signing certificate on an installed app.
 
 Use PowerShell 7 with the .NET Android workload, JDK 21 on PATH and JAVA_HOME set. Run these from the repository root. The bundle rehearsal uses the empty Firebase example, tests an upload signature with a disposable key and removes that key and its signed test bundle. Ignore any SDK-generated debug-signed output in bin.
 
@@ -64,8 +64,8 @@ For an explicitly requested release, run the following from the repository root 
 
 ## Update behaviour and acceptance checks
 
-- Play installations check on launch and every return from the background. The walkthrough highlights the bell for **Updates**. Manual checks are also available in **Settings → Account**. The standard sideloaded APK opens without prompts. The optional [Firebase tester APK](firebase-distribution.md) has a separate update flow. Push settings are independent.
-- **Routine** releases use Google's flexible flow. Decline it and check that returning from the Play dialog does not immediately reopen it. Switch apps and return to see the offer again. Accept, let the download finish, defer the restart, then restart from the bell → **Updates**. Confirm the new version and unchanged vault.
+- Play installations check on launch and every return from the background. The walkthrough highlights the installed version in **Settings → About**. The bell → **Updates** shows release notes. The standard sideloaded APK opens without prompts. The optional [Firebase tester APK](firebase-distribution.md) has a separate update flow. Push settings are independent.
+- **Routine** releases use Google's flexible flow. Decline it and check that returning from the Play dialog does not immediately reopen it. Switch apps and return to see the offer again. Accept, let the download finish, defer the restart, then reopen Goblin Vault and accept the restart prompt. Confirm the new version and unchanged vault.
 - **Urgent** releases use an immediate flow for priority 4 or 5. On cancellation, try again or close the app. Interrupt an install and resume it. If Play cannot offer the update or the device is offline, vault access stays available. The server does not enforce a minimum version.
 - [Google Play update priority](https://developer.android.com/guide/playcore/in-app-updates/kotlin-java) defaults to 0. Set `inAppUpdatePriority` with the Developer API at rollout. Check skipped versions and tracks because their priority can affect the result. Test urgency on a separate test app or carefully isolated version sequence. [Internal app sharing](https://developer.android.com/guide/playcore/in-app-updates/test) does not support setting priority.
 - Check **up to date**, lost connection, insufficient space, phone backgrounding and restart with an unfinished form. Save changes before restarting. Verify the German, Italian and English prompts and the update walkthrough.
