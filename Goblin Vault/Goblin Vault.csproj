@@ -28,8 +28,8 @@
 		<ApplicationId>com.imperium.goblinvault</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>0.9.34</ApplicationDisplayVersion>
-		<ApplicationVersion>44</ApplicationVersion>
+		<ApplicationDisplayVersion>0.9.35</ApplicationDisplayVersion>
+		<ApplicationVersion>45</ApplicationVersion>
 		<!-- NuGet needs the same version even while Visual Studio evaluates targets
 		     whose MAUI package imports have not been restored yet. -->
 		<Version>$(ApplicationDisplayVersion)</Version>
@@ -108,32 +108,6 @@
 		<PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.0.1" />
 		<PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx" Version="2.11.0.1" />
 	</ItemGroup>
-	<!-- Only private Firebase APKs carry the tester SDK and its package installer.
-	     Keep all intermediates separate, including generated manifests and dex. -->
-	<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' and '$(FirebaseBeta)' == 'true'">
-		<DefineConstants>$(DefineConstants);FIREBASE_BETA</DefineConstants>
-		<IntermediateOutputPath>obj/FB/$(Configuration)/</IntermediateOutputPath>
-		<OutputPath>bin/FB/$(Configuration)/</OutputPath>
-		<AndroidPackageFormats>apk</AndroidPackageFormats>
-		<AndroidPackageFormat>apk</AndroidPackageFormat>
-	</PropertyGroup>
-	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android' and '$(FirebaseBeta)' == 'true'">
-		<!-- beta20 supports Android 6 and the same Firebase Common 22.x as Messaging. -->
-		<_TesterSdk Include="../artifacts/firebase-sdk-20/firebase-appdistribution-api.aar" Digest="7AE81D43BB4BAD92017779408F3624C5D57D0972AE90FD968BF32439C6E61087" />
-		<_TesterSdk Include="../artifacts/firebase-sdk-20/firebase-appdistribution.aar" Digest="776F101F5A93A60FED110A332F8A571EC506226C97E06D31359100CC29DD23F5" />
-		<AndroidLibrary Include="@(_TesterSdk)" Bind="false" />
-		<AndroidManifestOverlay Include="../firebase/android/BetaManifest.xml" />
-		<AndroidJavaSource Include="../firebase/android/BetaDistribution.java" Bind="true" />
-	</ItemGroup>
-	<Target Name="ValidateFirebaseBeta" BeforeTargets="PrepareForBuild"
-	        Condition="'$(TargetFramework)' == 'net10.0-android' and '$(FirebaseBeta)' == 'true'">
-		<Error Condition="'$(AndroidPackageFormats)' != 'apk' or '$(AndroidPackageFormat)' != 'apk'"
-		       Text="Firebase App Distribution updates are restricted to private APKs." />
-		<DownloadFile Condition="!Exists('%(_TesterSdk.Identity)')"
-		              SourceUrl="https://dl.google.com/dl/android/maven2/com/google/firebase/%(_TesterSdk.Filename)/16.0.0-beta20/%(_TesterSdk.Filename)-16.0.0-beta20.aar"
-		              DestinationFolder="../artifacts/firebase-sdk-20" DestinationFileName="%(_TesterSdk.Filename).aar" />
-		<VerifyFileHash File="%(_TesterSdk.Identity)" Hash="%(_TesterSdk.Digest)" Algorithm="SHA256" />
-	</Target>
 	<!-- The former admin screens are retired. Keep their source for migration reference,
 	     but only the expense-tracking screens and profile settings ship in the app. -->
 	<ItemGroup>
@@ -143,7 +117,7 @@
 
 	<!-- The SDK finishes signing either a standalone or a universal APK at this point. -->
 	<Target Name="NameSignedBetaApk" AfterTargets="_CreateUniversalApkFromBundle"
-	        Condition="'$(TargetPlatformIdentifier)' == 'android' and '$(Configuration)' == 'Release' and '$(FirebaseBeta)' != 'true' and
+	        Condition="'$(TargetPlatformIdentifier)' == 'android' and '$(Configuration)' == 'Release' and
 	                   ('$(AndroidPackageFormat)' == 'apk' or $(_AndroidAdditionalPackageFormats.Contains('apk'))) and Exists('$(ApkFileSigned)')">
 		<ItemGroup>
 			<_BetaApk Include="$(OutDir)beta/goblin_vault_$(ApplicationDisplayVersion).apk;$(OutDir)beta/goblin_vault.apk" />

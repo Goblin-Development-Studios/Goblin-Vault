@@ -376,6 +376,8 @@ FodyWeavers.xsd
 *.jks
 *.p12
 *.pepk
+*.dpapi
+goblin-app-play-encrypted.zip
 *.lineage
 *.apk
 *.aab

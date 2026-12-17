@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.35 · Android beta · 17 December 2026
+
+- **On Android 9 and later**, this one-time update prepares Goblin Vault for Google Play. Install it over your existing app and choose **Update**. If Android asks you to uninstall, stop and keep the app installed.
+- This version replaces Firebase update prompts. Once the Play test opens, use the invitation link to join and update through Google Play.
+
 ## 0.9.34 · Private Android beta · 17 December 2026
 
 - **Beta updates** now show the new version, release notes and download progress in one window. You can hide progress and keep using Goblin Vault. Android asks you to confirm installation.

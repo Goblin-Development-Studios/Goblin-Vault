@@ -26,11 +26,11 @@ try {
     }
     $legacy = @('--ks', "$temp/legacy.p12", '--ks-pass', 'env:GV_TEST_KEY_PASS')
     $next = @('--ks', "$temp/next.p12", '--ks-pass', 'env:GV_TEST_KEY_PASS')
-    & $signer rotate --out "$temp/lineage" --old-signer @legacy --set-installed-data true --set-rollback false --set-shared-uid false --set-permission false --set-auth false --new-signer @next
+    & $signer rotate --out "$temp/lineage" --old-signer @legacy --set-installed-data true --set-rollback false --set-shared-uid false --set-permission true --set-auth false --new-signer @next
     if ($LASTEXITCODE) { throw 'Failed to create the test signing lineage.' }
     & $signer sign --out "$temp/bridge.apk" --v4-signing-enabled false --rotation-min-sdk-version 28 --lineage "$temp/lineage" @legacy --next-signer @next $inputApk
     if ($LASTEXITCODE) { throw 'Failed to sign the test APK.' }
-    foreach ($api in 23, 27, 28, 32, 33, 36) {
+    foreach ($api in 23, 27, 28, 32, 33, 35, 36) {
         $expected = if ($api -lt 28) { 'legacy' } else { 'next' }
         $result = & $signer verify --min-sdk-version $api --max-sdk-version $api --print-certs --verbose "$temp/bridge.apk"
         if ($LASTEXITCODE) { throw "Signing verification failed on API $api." }
