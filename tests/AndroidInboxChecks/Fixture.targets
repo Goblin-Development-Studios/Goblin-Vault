@@ -1,0 +1,11 @@
+<Project>
+  <Target Name="UseAndroidInboxFixture" BeforeTargets="CoreCompile">
+    <Error Condition="'$(Configuration)' != 'Debug' or '$(TargetFramework)' != 'net10.0-android' or '$(ApplicationId)' != 'com.imperium.goblinvault.inboxchecks' or '$(FirebaseClientFile)' != 'firebase-client.example.json'"
+           Text="The inbox fixture requires a separate offline Android Debug app." />
+    <ItemGroup>
+      <Compile Remove="App.xaml.cs" />
+      <Compile Include="$(MSBuildThisFileDirectory)App.Check.cs" />
+      <Compile Include="$(MSBuildThisFileDirectory)../CapitalUiChecks/Inbox.Check.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

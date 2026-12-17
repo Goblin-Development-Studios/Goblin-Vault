@@ -23,7 +23,7 @@ internal static class BetaUpdateChecks
         session.Background();
         check(session.Resume(), "The next real app opening still checks");
         var history = ReleaseHistory.Notes;
-        var versions = new[] { "0.9.35", "0.9.34", "0.9.33", "0.9.32", "0.9.31", "0.9.30", "0.9.29" };
+        var versions = new[] { "0.9.36", "0.9.35", "0.9.34", "0.9.33", "0.9.32", "0.9.31", "0.9.30", "0.9.29" };
         check(history.Where(n => versions.Contains(n.Version.ToString())).Select(n => n.Version.ToString()).SequenceEqual(versions),
             "Include consecutive beta releases in the offline history, latest first");
         check(history.Single(n => n.Version.ToString() == "0.9.31").PublishedId == "7a4558566d7e2bc5f90b39f7225ce71c",
@@ -31,6 +31,8 @@ internal static class BetaUpdateChecks
         foreach (var language in new[] { "de", "it" })
         {
             var catalog = L.Catalog(language);
+            check(catalog.ContainsKey("Tap the bell and choose Updates. Tap anywhere on a card to read the full release notes. You can also search messages, view pictures and respond to invitations. Mark all as read applies to the whole inbox."),
+                $"The notification card walkthrough is translated in {language}");
             check(catalog.ContainsKey("Check your version in Settings → About. When you receive the Google Play test link, join the test and tap Update in Play. Keep Goblin Vault installed."),
                 $"The Google Play transition walkthrough is translated in {language}");
             check(new[] { "Update ready", "Later", "Restart now", "Update required", "Close app", "Google Play updates" }.All(catalog.ContainsKey),

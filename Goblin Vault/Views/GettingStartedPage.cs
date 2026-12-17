@@ -41,7 +41,7 @@ internal sealed class GettingStartedPage : VaultPage
         new("PC approval", "On Windows, send your PC approval code to the beta organizer once per device and account. Personal vaults work without approval.", () => new AccountPage(), "copy-pc-approval"),
 #endif
         new("Share account", "Copy your Vault ID in Settings → Account. In Capital, choose Share account and paste the other tester’s ID. Once accepted, a small group icon marks the account. Both can edit entries. Choose Account appearance on a joined account to set your own color and icon.", () => new AccountPage(), "account-public-id"),
-        new("Notifications", "Tap the bell to preview messages. Filter by type or search, then open a message for the full text, pictures or invitation. Mark all as read applies to the whole inbox.", () => new OverviewPage(), "inbox-bell"),
+        new("Notifications", "Tap the bell and choose Updates. Tap anywhere on a card to read the full release notes. You can also search messages, view pictures and respond to invitations. Mark all as read applies to the whole inbox.", () => new OverviewPage(), "inbox-bell"),
         new(Community.AlertHeading, Community.AlertGuide, () => new NotificationSettingsPage(), "push-invites"),
 #if ANDROID
         new("About", !PlayUpdates.Enabled && OperatingSystem.IsAndroidVersionAtLeast(28)

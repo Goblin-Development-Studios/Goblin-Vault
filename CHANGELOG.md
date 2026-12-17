@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.36 · Google Play internal beta · 17 December 2026
+
+- Tap anywhere on a notification card to open it. Under the bell → Updates, tap a version to read the full changelog.
+- This is our first Google Play internal beta. Once you install through Play, Goblin Vault checks for updates when you open or return to the app.
+
 ## 0.9.35 · Android beta · 17 December 2026
 
 - **On Android 9 and later**, this one-time update prepares Goblin Vault for Google Play. Install it over your existing app and choose **Update**. If Android asks you to uninstall, stop and keep the app installed.

@@ -264,10 +264,13 @@ internal sealed partial class NotificationPanel
         hit.HorizontalOptions = hit.VerticalOptions = LayoutOptions.Fill;
         hit.Pressed += (_,_) => hit.BackgroundColor = Sage;
         hit.Released += (_,_) => hit.BackgroundColor = Colors.Transparent;
+#if !ANDROID
+        // On Android the pointer recognizer consumes taps before the native button can click.
         var pointer = new PointerGestureRecognizer();
         pointer.PointerEntered += (_,_) => hit.BackgroundColor = Canvas;
         pointer.PointerExited += (_,_) => hit.BackgroundColor = Colors.Transparent;
         hit.GestureRecognizers.Add(pointer);
+#endif
         SemanticProperties.SetDescription(hit,(message.Read ? "" : L.T("Unread") + ". ") + message.Heading + ". " + preview + " " + when);
         AutomationProperties.SetExcludedWithChildren(details,true);
         return new Grid { Children={hit,details} };

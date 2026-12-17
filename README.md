@@ -4,7 +4,7 @@
 
 Goblin Vault is a personal finance app for Android and Windows from **Goblin Development Studios**. It started with a spreadsheet and one everyday question. *After the bills, how much can I spend until payday?*
 
-[Download the Android beta](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.35/goblin_vault_0.9.35.apk) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.35)
+[Android beta installation](#install-the-android-beta) · [Release notes](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/tag/v0.9.36)
 
 ## A payday-to-payday view
 
@@ -22,9 +22,9 @@ Budgets are optional. Add one to an everyday account when you want a limit for c
 
 ## Install the Android beta
 
-1. If you have an older beta, check that your vault is synced and you can recover it. On Android 8.1 or earlier, keep the current app and contact the beta organizer before moving to Play.
-2. On Android 9 or later, download the APK above and open it. For an existing installation, choose **Update**. If Android asks you to uninstall, stop and keep your current app.
-3. Open Goblin Vault and check your entries. For a new vault, sign in and confirm your account balance and statement date. You can reopen **Getting started** from Settings.
+1. **Already have 0.9.34 or earlier?** Check that your vault is synced and recoverable. On Android 9 or later, install the [0.9.35 transition APK](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.35/goblin_vault_0.9.35.apk) over the old beta first. On Android 8.1 or earlier, keep your current app and contact the beta organizer. If Android asks you to uninstall, stop.
+2. **Google Play testers** on Android 7 or later should open the internal test link with the invited Google account, join the test and choose **Update** or **Install** in Play. New testers can go straight to this step.
+3. For manual updates outside the Play test, use the [standalone 0.9.36 APK](https://github.com/Goblin-Development-Studios/Goblin-Vault/releases/download/v0.9.36/goblin_vault_0.9.36.apk). It supports Android 6 and later. If you already have 0.9.35 and want Play updates, use step 2 instead.
 
 ## Receipts and privacy
 
@@ -52,7 +52,7 @@ dotnet build "Goblin Vault/Goblin Vault.csproj" -c Debug -f net10.0-android --no
 
 ## Android updates
 
-Version **0.9.35 (45)** is the one-time update for older Android betas. It retires Firebase App Distribution. The APK itself updates manually. When the Google Play test opens, use your invited Google account to join from the test link and choose **Update** in Play. New testers can start directly on Play once invited.
+Version **0.9.36 (46)** is the first Google Play internal beta. Tap a notification card anywhere to read the full message. Under the bell → **Updates**, tap a version to see its changelog.
 
 After a Play installation, Goblin Vault checks for updates on launch and when you return to the app. See **Settings → About** for your installed version or the bell → **Updates** for release notes. The [Google Play testing guide](docs/google-play.md) covers the signing transition and release checks.
 

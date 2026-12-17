@@ -1,6 +1,6 @@
 # Moving Goblin Vault to Google Play internal testing
 
-Version 0.9.35 (45) retires the Firebase App Distribution updater. Firebase Authentication, data sync, sharing and push notifications remain in use. Keep the original Android signing key available throughout the transition. Existing Android 9+ testers need the signed 0.9.35 APK before the first Play update. Use a version code above 45 for Play internal testing.
+Version 0.9.36 (46) is the first Google Play internal beta. Version 0.9.35 (45) retired the Firebase App Distribution updater. Firebase Authentication, data sync, sharing and push notifications remain in use. Keep the original Android signing key available throughout the transition. Existing Android 9+ testers on 0.9.34 or earlier need the signed 0.9.35 APK before the first Play update. New testers install directly from Play.
 
 The first Play update requires testers to open the internal test link with the invited Google account and choose **Update** in Play. [Play in-app updates](https://developer.android.com/guide/playcore/in-app-updates/test) require Play ownership, matching package and signer, and a higher version code. Verify the installer is Google Play before testing automatic prompts on the next release.
 
@@ -90,6 +90,8 @@ For an explicitly requested release, run the following from the repository root 
 ```powershell
 ./scripts/Build-PlayBundle.ps1 -Release -UploadKey $uploadKeyPath -UploadSHA256 $uploadFingerprint -AppSigningSHA256 $appFingerprint
 ```
+
+Play automatic protection requires at least Android 7 (API 24). The script sets that minimum for the Play bundle and checks the generated manifest. The Android project keeps Android 6 (API 23) support for the standalone APK. To build the input for that APK, add `-Standalone` to the command above. Use the resulting `_standalone.aab` only to generate the universal APK, then align and sign the APK with the app signing key. Upload only the regular AAB to Play. Keep the SDK's default per-architecture intermediate directories for release builds so the linkers do not overwrite each other's assemblies.
 
 ## Update behaviour and acceptance checks
 

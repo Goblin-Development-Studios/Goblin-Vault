@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory, ParameterSetName='Release')][string] $UploadKey,
     [Parameter(Mandatory, ParameterSetName='Release')][string] $UploadSHA256,
     [Parameter(Mandatory, ParameterSetName='Release')][string] $AppSigningSHA256,
-    [string] $BundleTool
+    [string] $BundleTool,
+    [Parameter(ParameterSetName='Release')][switch] $Standalone
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -14,7 +15,15 @@ $configuration = if ($Release) { 'Release' } else { 'Debug' }
 $client = if ($Release) { 'firebase-android.local.json' } else { 'firebase-client.example.json' }
 $appDir = Split-Path $project -Parent
 $id = 'com.imperium.goblinvault'
-$path = "PlayBundle/$configuration/net10.0-android"
+# The Release linker needs the SDK's separate intermediate paths for each ABI.
+# A global IntermediateOutputPath makes ARM64 and x64 write the same assemblies.
+$path = if ($Release) { "$configuration/net10.0-android" } else { "PlayBundle/$configuration/net10.0-android" }
+# Play automatic protection requires API 24. Preserve API 23 for manual APK installs.
+$outputArgs = @()
+if (!$Standalone) { $outputArgs += '-p:SupportedOSPlatformVersion=24.0' }
+if (!$Release) {
+    $outputArgs += @("-p:IntermediateOutputPath=obj/$path/", "-p:OutputPath=bin/$path/")
+}
 $unsigned = Join-Path $appDir "bin/$path/$id.aab"
 $legacy = '4E9FD7225DDED04E9AF5FB87C769AE7E853303DBA8B61C2959426DD3868EE981'
 if (!$BundleTool) {
@@ -51,7 +60,7 @@ if ($Release) {
     if (!$firebase.apiKey -or !$firebase.androidAppId) { throw 'The Android Firebase client is incomplete.' }
 }
 
-& dotnet build $project -f net10.0-android -c $configuration -t:Package --no-restore "-p:FirebaseClientFile=$client" -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=aab -p:AndroidPackageFormat=aab "-p:IntermediateOutputPath=obj/$path/" "-p:OutputPath=bin/$path/" -v:q
+& dotnet build $project -f net10.0-android -c $configuration -t:Package --no-restore "-p:FirebaseClientFile=$client" -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=aab -p:AndroidPackageFormat=aab @outputArgs -v:q
 if ($LASTEXITCODE -or !(Test-Path -LiteralPath $unsigned)) { throw 'Android bundle build failed. Check workload and restore.' }
 $manifestText = & java -jar $BundleTool dump manifest "--bundle=$unsigned" --module=base
 if ($LASTEXITCODE) { throw 'Cannot read the bundle manifest.' }
@@ -62,6 +71,7 @@ if ($manifest.package -ne $id -or $manifest.versionCode -ne $properties.Applicat
     throw 'Unexpected package, version or debug flag.'
 }
 if ($manifest.'uses-permission'.name -contains 'android.permission.REQUEST_INSTALL_PACKAGES') { throw 'Unexpected sideload permission.' }
+if (!$Standalone -and [int]$manifest.'uses-sdk'.minSdkVersion -lt 24) { throw 'Play automatic protection requires Android API 24 or later.' }
 & "$PSScriptRoot/Test-AndroidDistribution.ps1" -Package $unsigned
 Write-Output "Verified $id $($manifest.versionName) ($($manifest.versionCode))"
 
@@ -101,7 +111,8 @@ try {
     Write-Output "PASS $configuration bundle structure and upload signature"
     if ($Release) {
         $output = New-Item -ItemType Directory -Force -Path (Join-Path $root 'artifacts/play')
-        $dest = Join-Path $output.FullName "goblin_vault_$($manifest.versionName)_$($manifest.versionCode).aab"
+        $suffix = if ($Standalone) { '_standalone' } else { '' }
+        $dest = Join-Path $output.FullName "goblin_vault_$($manifest.versionName)_$($manifest.versionCode)$suffix.aab"
         [IO.File]::Copy($signed, $dest, $false)
         Get-FileHash -LiteralPath $dest
     }
